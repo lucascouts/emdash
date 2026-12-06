@@ -5,7 +5,7 @@
  * This demonstrates the embeds plugin auto-registering components
  * for YouTube, Vimeo, etc. with the PortableText renderer.
  */
-import { getEmDashEntry, decodeSlug } from "emdash";
+import { getEmDashEntry, decodeSlug, emdashPath } from "emdash";
 import { PortableText } from "emdash/ui";
 import { embedComponents } from "@emdash-cms/plugin-embeds/astro";
 
@@ -171,7 +171,7 @@ const metaDescription = post.data.excerpt;
 		</article>
 
 		<footer>
-			<a href={`/_emdash/admin/content/posts/${post.id}`}>Edit in Admin</a>
+			<a href={emdashPath(`/_emdash/admin/content/posts/${post.id}`)}>Edit in Admin</a>
 		</footer>
 	</body>
 </html>

@@ -1,5 +1,5 @@
 ---
-import { getEmDashCollection, getSiteSettings } from "emdash";
+import { getEmDashCollection, getSiteSettings, emdashPath } from "emdash";
 import { Image } from "emdash/ui";
 import Base from "../layouts/Base.astro";
 import { resolveStarterSiteIdentity } from "../utils/site-identity";
@@ -20,7 +20,7 @@ if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
 	{
 		posts.length === 0 ? (
 			<p>
-				No posts yet. <a href="/_emdash/admin/content/posts/new">Create one</a>.
+				No posts yet. <a href={emdashPath("/_emdash/admin/content/posts/new")}>Create one</a>.
 			</p>
 		) : (
 			<ul>

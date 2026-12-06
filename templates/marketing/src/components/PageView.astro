@@ -1,4 +1,5 @@
 ---
+import { emdashPath } from "emdash";
 import type { ContentEntry } from "emdash";
 import type { Page } from "../../emdash-env";
 import MarketingBlocks from "./MarketingBlocks.astro";
@@ -37,7 +38,7 @@ const hasHero = blocks.some((block) => block._type === "marketing_hero");
 				<>
 					<p class="lead">This page has no blocks yet. Add some in the editor, then publish.</p>
 					<div class="actions">
-						<a href={`/_emdash/admin/content/pages/${page.data.id}`} class="btn btn-lg">
+						<a href={emdashPath(`/_emdash/admin/content/pages/${page.data.id}`)} class="btn btn-lg">
 							Edit page
 						</a>
 					</div>

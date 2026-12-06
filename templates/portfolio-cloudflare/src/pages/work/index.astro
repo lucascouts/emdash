@@ -1,7 +1,7 @@
 ---
 export const prerender = false;
 
-import { getEmDashCollection, getTaxonomyTermsWithCacheHint } from "emdash";
+import { getEmDashCollection, getTaxonomyTermsWithCacheHint, emdashPath } from "emdash";
 import { Image } from "emdash/ui";
 import Base from "../../layouts/Base.astro";
 
@@ -244,7 +244,7 @@ const previewSizes = "(min-width: 1680px) 384px, 25vw";
 									<p class="work-empty__text">
 										Add your first project in the admin and it will appear here.
 									</p>
-									<a href="/_emdash/admin/content/projects/new" class="btn">
+									<a href={emdashPath("/_emdash/admin/content/projects/new")} class="btn">
 										Add a project
 									</a>
 								</>

@@ -1,6 +1,6 @@
 ---
 import { Icon } from "astro-iconset/components";
-import { getMenuWithCacheHint, getSiteSettingsWithCacheHint } from "emdash";
+import { getMenuWithCacheHint, getSiteSettingsWithCacheHint, emdashPath } from "emdash";
 import { EmDashBodyEnd, EmDashBodyStart, EmDashHead } from "emdash/ui";
 import { createPublicPageContext } from "emdash/page";
 import { Font } from "astro:assets";
@@ -138,7 +138,7 @@ const wordmarkLength = [...siteTitle].length;
 					)
 				}
 				<div class="nav__actions">
-					{isLoggedIn && <a href="/_emdash/admin" class="nav__admin">Admin</a>}
+					{isLoggedIn && <a href={emdashPath("/_emdash/admin")} class="nav__admin">Admin</a>}
 					{navButtons.map((item) => (
 						<a
 							href={item.url}
@@ -177,7 +177,7 @@ const wordmarkLength = [...siteTitle].length;
 								</a>
 							))}
 							{isLoggedIn && (
-								<a href="/_emdash/admin" class="nav__panel-admin">
+								<a href={emdashPath("/_emdash/admin")} class="nav__panel-admin">
 									Admin
 								</a>
 							)}

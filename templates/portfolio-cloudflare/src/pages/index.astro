@@ -4,6 +4,7 @@ import {
 	getEmDashEntry,
 	getSeoMeta,
 	getSiteSettings,
+	emdashPath,
 } from "emdash";
 import { PortableText } from "emdash/ui";
 import type { PageLayoutBlock } from "../../emdash-env";
@@ -109,8 +110,8 @@ const showContent = Boolean(
 		layout === defaultLayout && (
 			<EditorNote
 				href={home
-					? `/_emdash/admin/content/pages/${home.data.id}`
-					: "/_emdash/admin/content/pages"}
+					? emdashPath(`/_emdash/admin/content/pages/${home.data.id}`)
+					: emdashPath("/_emdash/admin/content/pages")}
 				action={home ? "Edit the home page" : "Go to Pages"}
 			>
 				{home

@@ -1,4 +1,5 @@
 ---
+import { emdashPath } from "emdash";
 
 ---
 
@@ -12,7 +13,7 @@
 	<body>
 		<main>
 			<h1>Welcome to EmDash</h1>
-			<p>Your site is ready. Open the <a href="/_emdash/admin">admin panel</a> to start adding content.</p>
+			<p>Your site is ready. Open the <a href={emdashPath("/_emdash/admin")}>admin panel</a> to start adding content.</p>
 		</main>
 
 		<style>

@@ -16,6 +16,7 @@ export type {
 export { EmDashConfigurationError } from "./config/errors.js";
 export type { EmDashConfigurationErrorCode } from "./config/errors.js";
 export { resolvePluginEncryptionKeys } from "./config/secrets.js";
+export { emdashPath } from "./api/public-url.js";
 
 // Repositories
 export {

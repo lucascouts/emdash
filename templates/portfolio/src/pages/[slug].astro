@@ -4,6 +4,7 @@ import {
 	getEmDashEntry,
 	getMenuWithCacheHint,
 	getSeoMeta,
+	emdashPath,
 } from "emdash";
 import Base from "../layouts/Base.astro";
 import EditorNote from "../components/EditorNote.astro";
@@ -85,7 +86,7 @@ const seo = page
 	<PageView page={page} title={placeholderTitle} />
 	{
 		!page && (
-			<EditorNote href="/_emdash/admin/content/pages" action="Go to Pages">
+			<EditorNote href={emdashPath("/_emdash/admin/content/pages")} action="Go to Pages">
 				{placeholderNote}
 			</EditorNote>
 		)

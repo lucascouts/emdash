@@ -1,5 +1,5 @@
 ---
-import { getContentSeo, getEmDashEntry, getSeoMeta, getSiteSettings } from "emdash";
+import { getContentSeo, getEmDashEntry, getSeoMeta, getSiteSettings, emdashPath } from "emdash";
 import Base from "../layouts/Base.astro";
 import PageView from "../components/PageView.astro";
 import { heroSeoDefaults } from "../utils/page";
@@ -47,7 +47,7 @@ const seoTitle = page ? getContentSeo(page)?.title || undefined : undefined;
 							Create or publish a page with the slug “home” to show it here.
 						</p>
 						<div class="actions">
-							<a href="/_emdash/admin/content/pages/new" class="btn btn-lg">
+							<a href={emdashPath("/_emdash/admin/content/pages/new")} class="btn btn-lg">
 								Create page
 							</a>
 						</div>

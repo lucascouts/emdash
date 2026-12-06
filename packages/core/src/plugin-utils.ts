@@ -8,7 +8,12 @@
  * Import as: `import { apiFetch, parseApiResponse, isRecord } from "emdash/plugin-utils";`
  */
 
-import { getConfiguredOrigin, type SiteUrlConfig } from "./api/public-url.js";
+import {
+	DEFAULT_ROUTE_PREFIX,
+	emdashPath,
+	getConfiguredOrigin,
+	type SiteUrlConfig,
+} from "./api/public-url.js";
 import type { EmDashHandlers } from "./astro/types.js";
 
 export type PublicPluginApiRouteHandler = EmDashHandlers["handlePublicPluginApiRoute"];
@@ -40,8 +45,12 @@ export function getConfiguredSiteOrigin(
 export function apiFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
 	const headers = new Headers(init?.headers);
 	headers.set("X-EmDash-Request", "1");
+	const target =
+		typeof input === "string" && input.startsWith(`${DEFAULT_ROUTE_PREFIX}/`)
+			? emdashPath(input)
+			: input;
 	// oxlint-disable-next-line no-restricted-globals -- runs in the browser
-	return fetch(input, { ...init, headers });
+	return fetch(target, { ...init, headers });
 }
 
 /**
@@ -117,3 +126,5 @@ export async function getErrorMessage(response: Response, fallback: string): Pro
 export function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+export { emdashPath };

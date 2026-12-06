@@ -6,7 +6,7 @@
  * Without JavaScript, all pages are visible as one long form.
  * The client-side script enhances with multi-page navigation, AJAX, etc.
  */
-import { getPublicPluginApiRouteHandler } from "emdash/plugin-utils";
+import { emdashPath, getPublicPluginApiRouteHandler } from "emdash/plugin-utils";
 
 import { loadPublicFormDefinition } from "../public-definition.js";
 import type { FormField, FormPage } from "../types.js";
@@ -28,7 +28,7 @@ const form = await loadPublicFormDefinition({
 });
 if (!form) return;
 
-const submitUrl = `/_emdash/api/plugins/emdash-forms/submit`;
+const submitUrl = emdashPath("/_emdash/api/plugins/emdash-forms/submit");
 const isMultiPage = form.pages.length > 1;
 const turnstileSiteKey = form._turnstileSiteKey;
 const hasFiles = form.pages.some((p: FormPage) =>

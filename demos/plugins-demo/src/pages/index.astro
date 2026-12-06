@@ -1,4 +1,5 @@
 ---
+import { emdashPath } from "emdash";
 // Demo homepage showcasing plugin functionality
 ---
 
@@ -174,7 +175,7 @@
 		</ol>
 
 		<div style="display: flex; gap: 1rem; flex-wrap: wrap;">
-			<a href="/_emdash/admin" class="cta">Open Admin Panel</a>
+			<a href={emdashPath("/_emdash/admin")} class="cta">Open Admin Panel</a>
 			<a href="/posts" class="cta" style="background: #059669;">View Posts</a>
 			<a href="/test-embeds" class="cta" style="background: #7c3aed;">Test Embeds</a>
 		</div>

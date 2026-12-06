@@ -1,3 +1,4 @@
+import { emdashPath } from "emdash";
 import type { MediaValue } from "emdash";
 
 /**
@@ -11,5 +12,5 @@ export function absoluteImageUrl(image: MediaValue, origin: string): string | un
 		return image.previewUrl ? new URL(image.previewUrl, origin).href : undefined;
 	}
 	const storageKey = typeof image.meta?.storageKey === "string" ? image.meta.storageKey : image.id;
-	return `${origin}/_emdash/api/media/file/${storageKey}`;
+	return `${origin}${emdashPath(`/_emdash/api/media/file/${storageKey}`)}`;
 }

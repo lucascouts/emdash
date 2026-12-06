@@ -1,4 +1,4 @@
-import { apiFetch, getErrorMessage } from "emdash/plugin-utils";
+import { apiFetch, emdashPath, getErrorMessage } from "emdash/plugin-utils";
 
 import { AUTHORS } from "./authors.js";
 import type { BuildState } from "./build.js";
@@ -12,7 +12,7 @@ export type { Example } from "./examples.js";
 export type { RetryOutcome } from "./retry.js";
 
 export const API = "/_emdash/api/plugins/ai-search";
-export const SETTINGS_URL = "/_emdash/admin/plugins/ai-search/settings";
+export const SETTINGS_URL = emdashPath("/_emdash/admin/plugins/ai-search/settings");
 
 /** Part of the settings page that `settingsUrl` can open: a tab, or the index activity column. */
 export type SettingsTab = "content" | "relevance" | "activity";
@@ -29,7 +29,7 @@ export function tabFromUrl(): SettingsTab | null {
 export const editUrl = (source: string, id: string) =>
 	source === AUTHORS
 		? null
-		: `/_emdash/admin/content/${encodeURIComponent(source)}/${encodeURIComponent(id)}`;
+		: emdashPath(`/_emdash/admin/content/${encodeURIComponent(source)}/${encodeURIComponent(id)}`);
 
 export { AUTHORS };
 

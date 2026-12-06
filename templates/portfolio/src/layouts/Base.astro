@@ -1,5 +1,5 @@
 ---
-import { getMenuWithCacheHint, getSiteSettingsWithCacheHint } from "emdash";
+import { getMenuWithCacheHint, getSiteSettingsWithCacheHint, emdashPath } from "emdash";
 import { EmDashBodyEnd, EmDashBodyStart, EmDashHead } from "emdash/ui";
 import { createPublicPageContext } from "emdash/page";
 import { Font } from "astro:assets";
@@ -208,7 +208,7 @@ const year = new Date().getFullYear();
 									))}
 									{isLoggedIn && (
 										<li>
-											<a href="/_emdash/admin" class="site-nav__admin">
+											<a href={emdashPath("/_emdash/admin")} class="site-nav__admin">
 												Admin
 											</a>
 										</li>

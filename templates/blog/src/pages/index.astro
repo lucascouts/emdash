@@ -3,6 +3,7 @@ import {
 	getEmDashCollection,
 	getTermsForEntries,
 	getSiteSettings,
+	emdashPath,
 } from "emdash";
 import Base from "../layouts/Base.astro";
 import PostCard from "../components/PostCard.astro";
@@ -102,7 +103,7 @@ const gridPostsWithTags = gridPosts.map((post) => ({
 							Create your first post in the admin panel.
 						</p>
 						<div class="empty-state__actions">
-							<a href="/_emdash/admin/content/posts/new" class="btn">
+							<a href={emdashPath("/_emdash/admin/content/posts/new")} class="btn">
 								Create a post
 							</a>
 						</div>

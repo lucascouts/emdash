@@ -1,5 +1,6 @@
 import { configuredOrigin, createGuardedFetch, PUBLIC_HOSTS } from "emdash/internal/egress";
 import {
+	emdashPath,
 	getConfiguredSiteOrigin,
 	parseApiResponse,
 	type PublicPluginApiRouteHandler,
@@ -158,7 +159,7 @@ export async function parsePublicFormDefinitionResponse(
 }
 
 function createPublicFormDefinitionRequest(formId: string, baseUrl: URL): Request {
-	return new Request(new URL("/_emdash/api/plugins/emdash-forms/definition", baseUrl), {
+	return new Request(new URL(emdashPath("/_emdash/api/plugins/emdash-forms/definition"), baseUrl), {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ id: formId }),

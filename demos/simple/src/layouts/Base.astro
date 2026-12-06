@@ -1,5 +1,5 @@
 ---
-import { getMenuWithCacheHint, getSiteSettingsWithCacheHint } from "emdash";
+import { getMenuWithCacheHint, getSiteSettingsWithCacheHint, emdashPath } from "emdash";
 import {
 	WidgetArea,
 	EmDashHead,
@@ -230,7 +230,7 @@ const year = new Date().getFullYear();
 					</a>
 					{
 						isLoggedIn && (
-							<a href="/_emdash/admin" class="btn btn--ghost btn--sm nav-admin">
+							<a href={emdashPath("/_emdash/admin")} class="btn btn--ghost btn--sm nav-admin">
 								Admin
 							</a>
 						)

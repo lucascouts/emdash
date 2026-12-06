@@ -18,7 +18,7 @@ import {
 	X,
 } from "@phosphor-icons/react";
 import type { PluginAdminExports } from "emdash";
-import { apiFetch, isRecord, parseApiResponse } from "emdash/plugin-utils";
+import { apiFetch, emdashPath, isRecord, parseApiResponse } from "emdash/plugin-utils";
 import * as React from "react";
 
 import type { Category } from "./categories.js";
@@ -86,7 +86,7 @@ function StatusWidget() {
 
 			<div className="pt-2">
 				<a
-					href="/_emdash/admin/plugins/ai-moderation/settings"
+					href={emdashPath("/_emdash/admin/plugins/ai-moderation/settings")}
 					className="text-xs text-kumo-brand hover:underline"
 				>
 					Configure moderation

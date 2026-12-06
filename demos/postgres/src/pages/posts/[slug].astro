@@ -6,6 +6,7 @@ import {
 	getSeoMeta,
 	decodeSlug,
 	getSiteSettings,
+	emdashPath,
 } from "emdash";
 import { Image, PortableText, WidgetArea } from "emdash/ui";
 import { Comments, CommentForm } from "emdash/ui/comments";
@@ -48,7 +49,7 @@ function getImageUrl(img: unknown): string | undefined {
 		(typeof meta?.storageKey === "string" ? meta.storageKey : undefined) ||
 		(typeof image.id === "string" ? image.id : undefined);
 	if (storageKey) {
-		return `${Astro.url.origin}/_emdash/api/media/file/${storageKey}`;
+		return `${Astro.url.origin}${emdashPath(`/_emdash/api/media/file/${storageKey}`)}`;
 	}
 	return undefined;
 }

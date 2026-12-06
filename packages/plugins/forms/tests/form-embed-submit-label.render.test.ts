@@ -14,7 +14,10 @@ const definition: PublicFormDefinition = {
 	_turnstileSiteKey: null,
 };
 
-vi.mock("emdash/plugin-utils", () => ({ getPublicPluginApiRouteHandler: () => undefined }));
+vi.mock("emdash/plugin-utils", () => ({
+	emdashPath: (path: string) => path,
+	getPublicPluginApiRouteHandler: () => undefined,
+}));
 vi.mock("../src/public-definition.js", () => ({
 	loadPublicFormDefinition: () => Promise.resolve(definition),
 }));

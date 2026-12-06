@@ -10,6 +10,7 @@
  * set on the button's ancestors.
  */
 import type { Translations } from "@cloudflare/ai-search-snippet";
+import { emdashPath } from "emdash/plugin-utils";
 
 interface Props {
 	/** Visible button text. */
@@ -59,7 +60,7 @@ const requestOptions = {
 		></kbd>
 	</button>
 	<search-modal-snippet
-		api-url="/_emdash/api/plugins/ai-search"
+		api-url={emdashPath("/_emdash/api/plugins/ai-search")}
 		placeholder={placeholder}
 		max-results={maxResults}
 		max-render-results={maxResults}

@@ -2,7 +2,7 @@
 /**
  * Posts listing page
  */
-import { getEmDashCollection } from "emdash";
+import { getEmDashCollection, emdashPath } from "emdash";
 
 const { entries: posts } = await getEmDashCollection("posts");
 ---
@@ -81,7 +81,7 @@ const { entries: posts } = await getEmDashCollection("posts");
 				<div class="empty">
 					<p>No posts yet.</p>
 					<p>
-						<a href="/_emdash/admin/content/posts/new">
+						<a href={emdashPath("/_emdash/admin/content/posts/new")}>
 							Create your first post
 						</a>
 					</p>
@@ -107,7 +107,7 @@ const { entries: posts } = await getEmDashCollection("posts");
 		<footer
 			style="margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #e5e7eb; font-size: 0.875rem;"
 		>
-			<a href="/_emdash/admin" style="color: #2563eb;">Open Admin</a>
+			<a href={emdashPath("/_emdash/admin")} style="color: #2563eb;">Open Admin</a>
 		</footer>
 	</body>
 </html>
