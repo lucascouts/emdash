@@ -1,5 +1,6 @@
 import { apiPath, pathSegments, tryPath } from "../api-path.js";
 import type { MediaItem, MediaProviderItem } from "./api/media.js";
+import { ASTRO_BASE, emdashPath } from "./route-base.js";
 
 export function canonicalMediaProviderId(provider: string | undefined): string {
 	if (!provider) return "local";
@@ -262,11 +263,11 @@ export function getMediaThumbnailUrl(
 	if (!origin) return previewUrl;
 
 	const params = new URLSearchParams({
-		href: `${origin}${previewUrl}`,
+		href: `${origin}${emdashPath(previewUrl)}`,
 		w: String(width),
 		f: "webp",
 	});
-	return `/_image?${params.toString()}`;
+	return `${ASTRO_BASE}/_image?${params.toString()}`;
 }
 
 /**

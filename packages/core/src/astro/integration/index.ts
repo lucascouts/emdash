@@ -23,6 +23,7 @@ import type {
 	AstroIntegrationMiddleware,
 } from "astro";
 
+import { DEFAULT_ROUTE_PREFIX } from "../../api/public-url.js";
 import { validateAllowedOrigins, validateOriginShape } from "../../auth/allowed-origins.js";
 import { hostSessionCookieSettings, resolveSessionCookie } from "../../auth/auth-cookie.js";
 import { unknownOptionWarning, validateConfigShape } from "../../config/options-schema.js";
@@ -52,7 +53,8 @@ import { loadDevEnv } from "./dev-env.js";
 import { startDevSchedulerBridge } from "./dev-scheduler-bridge.js";
 import { createDebouncedTypegenRefresh, listenForDevTypegenRefresh } from "./dev-typegen.js";
 import { notoSans } from "./font-provider.js";
-import { hasUserDefinedPublicRoute, injectRoutes } from "./routes.js";
+import { applyRoutePrefix, normalizeRoutePrefix } from "./route-prefix.js";
+import { hasUserDefinedPublicRoute, injectLegacyMediaFileRoute, injectRoutes } from "./routes.js";
 import type { EmDashConfig } from "./runtime.js";
 import { createViteConfig, resolveAdminDist } from "./vite-config.js";
 
@@ -119,6 +121,8 @@ export function adapterVersionMismatchWarning(
 	return undefined;
 }
 
+const TRAILING_SLASHES = /\/+$/;
+
 /** Default storage: Local filesystem in .emdash directory */
 const DEFAULT_STORAGE = local({
 	directory: "./.emdash/uploads",
@@ -155,6 +159,7 @@ export function buildImageRemotePatterns(
 	storage: { config?: unknown } | undefined,
 	command: "dev" | "build" | "preview" | "sync",
 	storageEndpoint = false,
+	servedMediaPrefix: string = INTERNAL_MEDIA_PREFIX,
 ): ImageRemotePattern[] {
 	const patterns: ImageRemotePattern[] = [];
 
@@ -189,6 +194,9 @@ export function buildImageRemotePatterns(
 
 	if (storageEndpoint || command === "dev") {
 		patterns.push({ pathname: `${INTERNAL_MEDIA_PREFIX}**` });
+		if (servedMediaPrefix !== INTERNAL_MEDIA_PREFIX) {
+			patterns.push({ pathname: `${servedMediaPrefix}**` });
+		}
 	}
 
 	return patterns;
@@ -360,11 +368,11 @@ function printBanner(_logger: AstroIntegrationLogger): void {
  * dev-bypass shortcut that skips passkey auth. Dev only -- the dev-bypass
  * endpoint returns 403 in production.
  */
-function printDevServerInfo(baseUrl: string, mcpEnabled: boolean): void {
-	const devBypassUrl = `${baseUrl}/_emdash/api/setup/dev-bypass?redirect=/_emdash/admin`;
-	console.log(`\n  ${dim("›")} Admin UI    ${cyan(`${baseUrl}/_emdash/admin`)}`);
+function printDevServerInfo(baseUrl: string, mcpEnabled: boolean, routePrefix: string): void {
+	const devBypassUrl = `${baseUrl}${routePrefix}/api/setup/dev-bypass?redirect=${routePrefix}/admin`;
+	console.log(`\n  ${dim("›")} Admin UI    ${cyan(`${baseUrl}${routePrefix}/admin`)}`);
 	if (mcpEnabled) {
-		console.log(`  ${dim("›")} MCP server  ${cyan(`${baseUrl}/_emdash/api/mcp`)}`);
+		console.log(`  ${dim("›")} MCP server  ${cyan(`${baseUrl}${routePrefix}/api/mcp`)}`);
 	}
 	console.log(`  ${dim("›")} Dev bypass  ${cyan(devBypassUrl)}`);
 	console.log(`    ${dim("Skips passkey setup/auth and signs you in as a dev admin")}`);
@@ -533,6 +541,10 @@ export function emdash(config: EmDashConfig = {}): AstroIntegration {
 		}
 	}
 
+	if (resolvedConfig.routePrefix !== undefined) {
+		resolvedConfig.routePrefix = normalizeRoutePrefix(resolvedConfig.routePrefix);
+	}
+
 	// Validate config.allowedOrigins shape at startup (per-entry rules: parseable,
 	// http(s), no trailing dots, no empty labels). The siteUrl-dependent rules
 	// (Rule A: requires siteUrl; Rule B: must be a subdomain of siteUrl) are
@@ -615,6 +627,7 @@ export function emdash(config: EmDashConfig = {}): AstroIntegration {
 	let astroCommand: "dev" | "build" | "preview" | "sync" | undefined;
 	let usesCloudflareAdapter = false;
 	let renamedSessionCookie = false;
+	let astroBasePath = "";
 	let normalizedI18n: ReturnType<typeof normalizeAstroI18n> = null;
 	const migrationMetadata = createMigrationIntegrationMetadata(resolvedConfig.database);
 
@@ -630,6 +643,7 @@ export function emdash(config: EmDashConfig = {}): AstroIntegration {
 				command,
 			}) => {
 				astroCommand = command;
+				astroBasePath = (astroConfig.base ?? "/").replace(TRAILING_SLASHES, "");
 				usesCloudflareAdapter = astroConfig.adapter?.name === "@astrojs/cloudflare";
 				normalizeRegistryConfig(registry, {
 					allowLocalhost: command === "dev" || command === "sync",
@@ -757,6 +771,7 @@ export function emdash(config: EmDashConfig = {}): AstroIntegration {
 					resolvedConfig.storage,
 					command,
 					imageEndpoint !== undefined,
+					`${astroBasePath}${resolvedConfig.routePrefix ?? DEFAULT_ROUTE_PREFIX}/api/media/file/`,
 				);
 
 				const imageConfig: Record<string, unknown> = {};
@@ -794,8 +809,22 @@ export function emdash(config: EmDashConfig = {}): AstroIntegration {
 				// Astro reads a route's `export const prerender` by matching the file's
 				// source text, which the compiled route modules don't match. Without an
 				// explicit value, `output: "static"` would prerender them.
+				const routePrefix = resolvedConfig.routePrefix ?? DEFAULT_ROUTE_PREFIX;
 				const injectRoute: typeof astroInjectRoute = (route) =>
-					astroInjectRoute({ ...route, prerender: false });
+					astroInjectRoute({
+						...route,
+						pattern: applyRoutePrefix(route.pattern, routePrefix),
+						prerender: false,
+					});
+
+				if (
+					routePrefix !== DEFAULT_ROUTE_PREFIX &&
+					hasUserDefinedPublicRoute(astroConfig.srcDir, routePrefix.slice(1))
+				) {
+					throw new Error(
+						`EmDash config error: routePrefix "${routePrefix}" collides with a page in src/pages. Choose another routePrefix or rename the page.`,
+					);
+				}
 
 				injectRoutes(injectRoute, {
 					srcDir: astroConfig.srcDir,
@@ -806,6 +835,10 @@ export function emdash(config: EmDashConfig = {}): AstroIntegration {
 					authProviders: resolvedConfig.authProviders,
 					mcp: resolvedConfig.mcp,
 				});
+
+				if (routePrefix !== DEFAULT_ROUTE_PREFIX) {
+					injectLegacyMediaFileRoute((route) => astroInjectRoute({ ...route, prerender: false }));
+				}
 
 				for (const middleware of buildMiddlewareEntries(resolvedConfig, astroConfig.root)) {
 					addMiddleware(middleware);
@@ -871,7 +904,11 @@ export function emdash(config: EmDashConfig = {}): AstroIntegration {
 						} else if (address.family === "IPv6") {
 							host = `[${host}]`;
 						}
-						printDevServerInfo(`http://${host}:${address.port}`, resolvedConfig.mcp !== false);
+						printDevServerInfo(
+							`http://${host}:${address.port}`,
+							resolvedConfig.mcp !== false,
+							`${astroBasePath}${resolvedConfig.routePrefix ?? DEFAULT_ROUTE_PREFIX}`,
+						);
 					});
 				}
 

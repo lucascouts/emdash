@@ -7,6 +7,7 @@
 
 import type { APIRoute } from "astro";
 
+import { emdashPath } from "#api/public-url.js";
 import { getSiteTitle } from "#api/site-title.js";
 import { getAuthMode } from "#auth/mode.js";
 import { OptionsRepository } from "#db/repositories/options.js";
@@ -37,6 +38,7 @@ export const GET: APIRoute = async ({ locals }) => {
 		instance: {
 			name: siteName,
 			version: "0.1.0",
+			api_base: emdashPath("/_emdash/api"),
 		},
 		auth: {
 			mode: isExternal ? "external" : "passkey",
@@ -47,14 +49,14 @@ export const GET: APIRoute = async ({ locals }) => {
 				device_flow: !isExternal
 					? {
 							client_id: "emdash-cli",
-							device_authorization_endpoint: "/_emdash/api/oauth/device/code",
-							token_endpoint: "/_emdash/api/oauth/device/token",
+							device_authorization_endpoint: emdashPath("/_emdash/api/oauth/device/code"),
+							token_endpoint: emdashPath("/_emdash/api/oauth/device/token"),
 						}
 					: undefined,
 				authorization_code: !isExternal
 					? {
-							authorization_endpoint: "/_emdash/oauth/authorize",
-							token_endpoint: "/_emdash/api/oauth/token",
+							authorization_endpoint: emdashPath("/_emdash/oauth/authorize"),
+							token_endpoint: emdashPath("/_emdash/api/oauth/token"),
 						}
 					: undefined,
 				api_tokens: true,

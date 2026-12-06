@@ -1,13 +1,14 @@
 import { useLingui } from "@lingui/react";
 import * as React from "react";
 
+import { EMDASH_BASE } from "../lib/route-base.js";
 import { SUPPORTED_LOCALE_CODES } from "./config.js";
 import { loadDateLocale } from "./date-locale.js";
 import { loadMessages } from "./loadMessages.js";
 
 function setCookie(code: string) {
 	const secure = window.location.protocol === "https:" ? "; Secure" : "";
-	document.cookie = `emdash-locale=${code}; Path=/_emdash; SameSite=Lax; Max-Age=31536000${secure}`;
+	document.cookie = `emdash-locale=${code}; Path=${EMDASH_BASE}; SameSite=Lax; Max-Age=31536000${secure}`;
 }
 
 /**

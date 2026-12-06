@@ -18,6 +18,7 @@ import * as React from "react";
 import { apiPath } from "../api-path.js";
 import { useAdminBranding } from "../lib/admin-branding-context";
 import { requestSignup, verifySignupToken, type SignupVerifyResult } from "../lib/api";
+import { ADMIN_BASEPATH } from "../lib/route-base.js";
 import { PasskeyRegistration } from "./auth/PasskeyRegistration";
 import { BrandLogo } from "./Logo.js";
 import { RouterLinkButton } from "./RouterLinkButton.js";
@@ -190,7 +191,7 @@ interface VerifyStepProps {
 
 function handleSignupSuccess() {
 	// Redirect to admin dashboard after successful signup
-	window.location.href = "/_emdash/admin";
+	window.location.href = ADMIN_BASEPATH;
 }
 
 function VerifyStep({ verifyResult, token, onBack: _onBack }: VerifyStepProps) {

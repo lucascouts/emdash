@@ -506,6 +506,22 @@ export interface EmDashConfig {
 	 * ```
 	 */
 	allowedOrigins?: string[];
+
+	/**
+	 * Path namespace for the admin, REST API, and media routes. Defaults to
+	 * `/_emdash`. Composes with Astro's `base`: with `base: "/blog"` and
+	 * `routePrefix: "/cms"`, the admin is served at `/blog/cms/admin` and the
+	 * API at `/blog/cms/api`.
+	 *
+	 * Media URLs stored in content under `/_emdash/api/media/file/` keep
+	 * resolving after the prefix changes.
+	 *
+	 * @example
+	 * ```ts
+	 * emdash({ routePrefix: "/cms" })
+	 * ```
+	 */
+	routePrefix?: string;
 	/*
 	 * Headers to trust for client IP resolution when running behind a reverse
 	 * proxy. The first header in this list that is present on the request

@@ -1,5 +1,6 @@
 import { escapeHtml } from "../api/escape.js";
 import { VISUAL_ACTION_TOKEN_INVALID } from "./action-token.js";
+import { toolbarRouteAttributes } from "./toolbar-bootstrap.js";
 
 /**
  * EmDash Visual Editing Toolbar
@@ -674,6 +675,21 @@ export const TOOLBAR_SCRIPT = `
   var visualActionToken = toolbar.getAttribute("data-action-token") || "";
   var visualActionTokenErrorCode = ${JSON.stringify(VISUAL_ACTION_TOKEN_INVALID)};
   var toolbarLabels = JSON.parse(toolbar.getAttribute("data-labels") || "{}");
+
+  var routeBase = toolbar.getAttribute("data-route-base");
+  var adminBase = toolbar.getAttribute("data-admin-base");
+
+  // Maps a canonical /_emdash path to where this site serves it.
+  function servedPath(path) {
+    if (adminBase != null && (path === "/_emdash/admin" || path.indexOf("/_emdash/admin/") === 0)) {
+      return adminBase + path.slice("/_emdash/admin".length);
+    }
+    if (routeBase != null && path.indexOf("/_emdash/") === 0) {
+      return routeBase + path.slice("/_emdash".length);
+    }
+    return path;
+  }
+
   var visualActionRefreshTimer = null;
 
   function showVisualActionRecovery() {
@@ -701,7 +717,7 @@ export const TOOLBAR_SCRIPT = `
   }
 
   function refreshVisualActionToken() {
-    return ecFetch("/_emdash/api/visual-editing/action-token", {
+    return ecFetch(servedPath("/_emdash/api/visual-editing/action-token"), {
       method: "POST",
       credentials: "same-origin",
       headers: { "X-EmDash-Visual-Action": visualActionToken },
@@ -856,7 +872,7 @@ export const TOOLBAR_SCRIPT = `
 
     var adminLink = document.getElementById("emdash-tb-admin");
     if (adminLink && adminRef) {
-      adminLink.href = "/_emdash/admin/content/" + encodeURIComponent(adminRef.collection) + "/" + encodeURIComponent(adminRef.id);
+      adminLink.href = servedPath("/_emdash/admin/content/") + encodeURIComponent(adminRef.collection) + "/" + encodeURIComponent(adminRef.id);
       adminLink.target = adminWindowName(adminRef.collection, adminRef.id);
       adminLink.classList.remove("emdash-tb-hidden");
     }
@@ -905,7 +921,7 @@ export const TOOLBAR_SCRIPT = `
 
     var key = next[0];
     var ref = next[1];
-    ecFetch("/_emdash/api/visual-editing/content/" + encodeURIComponent(ref.collection) + "/" + encodeURIComponent(ref.id) + "/publish", {
+    ecFetch(servedPath("/_emdash/api/visual-editing/content/") + encodeURIComponent(ref.collection) + "/" + encodeURIComponent(ref.id) + "/publish", {
       method: "POST",
       credentials: "same-origin",
       headers: { "X-EmDash-Visual-Action": visualActionToken },
@@ -962,7 +978,7 @@ export const TOOLBAR_SCRIPT = `
   function fetchManifest() {
     if (manifestCache) return Promise.resolve(manifestCache);
     if (manifestPromise) return manifestPromise;
-    manifestPromise = ecFetch("/_emdash/api/manifest", { credentials: "same-origin" })
+    manifestPromise = ecFetch(servedPath("/_emdash/api/manifest"), { credentials: "same-origin" })
       .then(function(r) { return r.json(); })
       .then(function(m) {
         // The manifest endpoint wraps the payload in a { success, data } envelope (ApiResponse shape).
@@ -989,7 +1005,7 @@ export const TOOLBAR_SCRIPT = `
   // succeeded, after the save badge already shows the outcome.
   function saveField(collection, id, field, value) {
     setSaveState("saving");
-    var saved = ecFetch("/_emdash/api/content/" + encodeURIComponent(collection) + "/" + encodeURIComponent(id), {
+    var saved = ecFetch(servedPath("/_emdash/api/content/") + encodeURIComponent(collection) + "/" + encodeURIComponent(id), {
       method: "PUT",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
@@ -1155,7 +1171,7 @@ export const TOOLBAR_SCRIPT = `
       openAdmin(annotation);
       return;
     }
-    ecFetch("/_emdash/api/content/" + encodeURIComponent(annotation.collection) + "/" + encodeURIComponent(annotation.id), {
+    ecFetch(servedPath("/_emdash/api/content/") + encodeURIComponent(annotation.collection) + "/" + encodeURIComponent(annotation.id), {
       credentials: "same-origin"
     })
     .then(function(r) { return r.json(); })
@@ -1179,7 +1195,7 @@ export const TOOLBAR_SCRIPT = `
 
   // Fallback: open admin
   function openAdmin(annotation) {
-    var url = "/_emdash/admin/content/" + encodeURIComponent(annotation.collection) + "/" + encodeURIComponent(annotation.id);
+    var url = servedPath("/_emdash/admin/content/") + encodeURIComponent(annotation.collection) + "/" + encodeURIComponent(annotation.id);
     if (annotation.field) {
       url += "?field=" + encodeURIComponent(annotation.field);
     }
@@ -1212,7 +1228,7 @@ export const TOOLBAR_SCRIPT = `
     var imgEl = element.tagName === "IMG" ? element : element.querySelector("img");
 
     // Fetch current field value from the content API
-    ecFetch("/_emdash/api/content/" + encodeURIComponent(collection) + "/" + encodeURIComponent(id), {
+    ecFetch(servedPath("/_emdash/api/content/") + encodeURIComponent(collection) + "/" + encodeURIComponent(id), {
       credentials: "same-origin"
     })
     .then(function(r) { return r.json(); })
@@ -1428,7 +1444,7 @@ export const TOOLBAR_SCRIPT = `
     });
 
     // Fetch media
-    ecFetch("/_emdash/api/media?mimeType=image/&limit=30", { credentials: "same-origin" })
+    ecFetch(servedPath("/_emdash/api/media?mimeType=image/&limit=30"), { credentials: "same-origin" })
     .then(function(r) { return r.json(); })
     .then(function(body) {
       if (!body || !body.success) throw new Error((body && body.error && body.error.message) || "Failed to load media");
@@ -1453,7 +1469,7 @@ export const TOOLBAR_SCRIPT = `
         if (currentValue && currentValue.id === item.id) {
           thumb.classList.add("emdash-img-grid-item--selected");
         }
-        var thumbUrl = item.url || item.previewUrl || ("/_emdash/api/media/file/" + item.storageKey);
+        var thumbUrl = item.url || item.previewUrl || (servedPath("/_emdash/api/media/file/") + item.storageKey);
         thumb.innerHTML = '<img src="' + escapeAttr(thumbUrl) + '" alt="' + escapeAttr(item.alt || item.filename || "") + '" loading="lazy" />';
 
         thumb.addEventListener("click", function() {
@@ -1611,7 +1627,7 @@ export const TOOLBAR_SCRIPT = `
         if (dims.height) formData.append("height", String(dims.height));
         if (thumbnail) formData.append("thumbnail", thumbnail, "thumb.png");
 
-        return ecFetch("/_emdash/api/media", {
+        return ecFetch(servedPath("/_emdash/api/media"), {
           method: "POST",
           credentials: "same-origin",
           body: formData
@@ -1772,7 +1788,7 @@ export const TOOLBAR_SCRIPT = `
   }
 
   function threadsUrl(annotation) {
-    return "/_emdash/api/content/" + encodeURIComponent(annotation.collection) + "/" + encodeURIComponent(annotation.id) + "/threads";
+    return servedPath("/_emdash/api/content/") + encodeURIComponent(annotation.collection) + "/" + encodeURIComponent(annotation.id) + "/threads";
   }
 
   function fetchOpenThreads(annotation) {
@@ -2055,7 +2071,7 @@ export const TOOLBAR_SCRIPT = `
     if (target && target.button) target.button.setAttribute("data-active", "");
   }
 
-  var COMMENTS_ISLAND_PAGE = "/_emdash/visual-editing/comments";
+  var COMMENTS_ISLAND_PAGE = servedPath("/_emdash/visual-editing/comments");
   var commentsPopover = null;
   var commentsUnavailable = false;
 
@@ -2103,7 +2119,7 @@ export const TOOLBAR_SCRIPT = `
   }
 
   function adminEntryUrl(annotation) {
-    return "/_emdash/admin/content/" + encodeURIComponent(annotation.collection) + "/" + encodeURIComponent(annotation.id);
+    return servedPath("/_emdash/admin/content/") + encodeURIComponent(annotation.collection) + "/" + encodeURIComponent(annotation.id);
   }
 
   // Where a badge leads when the popover can't load: its first open thread,
@@ -2384,7 +2400,7 @@ export function renderToolbar(config: ToolbarConfig): string {
 
 	return `
 <!-- EmDash Visual Editing Toolbar -->
-<div id="emdash-toolbar" data-edit-mode="${editMode}" data-preview="${isPreview}" data-action-token="${escapeHtml(actionToken)}" data-labels="${escapeHtml(JSON.stringify(labels))}"${hidden ? " hidden" : ""}>
+<div id="emdash-toolbar"${toolbarRouteAttributes()} data-edit-mode="${editMode}" data-preview="${isPreview}" data-action-token="${escapeHtml(actionToken)}" data-labels="${escapeHtml(JSON.stringify(labels))}"${hidden ? " hidden" : ""}>
   <div class="emdash-tb-inner">
     <span class="emdash-tb-logo">EmDash</span>
 

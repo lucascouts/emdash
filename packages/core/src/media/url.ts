@@ -5,6 +5,7 @@
  * key should be served from the configured `publicUrl` (R2 custom domain,
  * S3 CDN) or through the internal `/_emdash/api/media/file/{key}` route.
  */
+import { emdashPath } from "../api/public-url.js";
 import type { Storage } from "../storage/types.js";
 import { INTERNAL_MEDIA_PREFIX } from "./normalize.js";
 
@@ -58,6 +59,14 @@ export function storageKeyFromLocalMediaFileUrl(url: string, siteOrigin?: string
 }
 
 /**
+ * Content stores internal media URLs in the canonical `/_emdash/...` form;
+ * rendered pages must use the site's base and route prefix instead.
+ */
+function toServedPath(url: string): string {
+	return url.startsWith(INTERNAL_MEDIA_PREFIX) ? emdashPath(url) : url;
+}
+
+/**
  * Resolve the public URL for a locally stored media key. Returns an empty
  * string when no key is given. When a storage adapter is supplied, defers to
  * `storage.getPublicUrl()`; otherwise returns the internal proxy route.
@@ -67,8 +76,8 @@ export function resolvePublicMediaUrl(
 	storageKey: string,
 ): string {
 	if (!storageKey) return "";
-	if (storage) return storage.getPublicUrl(storageKey);
-	return `/_emdash/api/media/file/${storageKey}`;
+	if (storage) return toServedPath(storage.getPublicUrl(storageKey));
+	return emdashPath(`${INTERNAL_MEDIA_PREFIX}${storageKey}`);
 }
 
 /**
@@ -107,15 +116,15 @@ export function buildRenderMediaUrl(
 ): string {
 	const { storageKey, url, id } = ref;
 	if (storageKey) {
-		return resolve ? resolve(storageKey) : `${INTERNAL_MEDIA_PREFIX}${storageKey}`;
+		return resolve ? resolve(storageKey) : emdashPath(`${INTERNAL_MEDIA_PREFIX}${storageKey}`);
 	}
 	if (url) {
 		if (resolve && url.startsWith(INTERNAL_MEDIA_PREFIX)) {
 			const key = url.slice(INTERNAL_MEDIA_PREFIX.length);
 			if (SAFE_STORAGE_KEY.test(key)) return resolve(key);
 		}
-		return url;
+		return toServedPath(url);
 	}
-	if (id) return `${INTERNAL_MEDIA_PREFIX}${id}`;
+	if (id) return emdashPath(`${INTERNAL_MEDIA_PREFIX}${id}`);
 	return "";
 }

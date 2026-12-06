@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { fetchCoreUpdateStatus } from "../lib/api/core-update.js";
 import { useCurrentUser } from "../lib/api/current-user.js";
+import { EMDASH_BASE } from "../lib/route-base.js";
 
 /** Matches Role.ADMIN in @emdash-cms/auth (same constant as Sidebar). */
 const ROLE_ADMIN = 50;
@@ -15,7 +16,7 @@ const ROLE_ADMIN = 50;
 // the module can load where `location` is unavailable (SSR, Node tests).
 function getDismissKey(): string {
 	if (typeof location === "undefined") return "emdash:core-update-dismissed:/";
-	return `emdash:core-update-dismissed:${location.pathname.split("/_emdash/")[0] || "/"}`;
+	return `emdash:core-update-dismissed:${location.pathname.split(`${EMDASH_BASE}/`)[0] || "/"}`;
 }
 
 function readDismissedVersion(): string | null {

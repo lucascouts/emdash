@@ -24,7 +24,7 @@ import virtualConfig from "virtual:emdash/config";
 
 import { checkPublicCsrf } from "../../api/csrf.js";
 import { apiError } from "../../api/error.js";
-import { stripBasePath } from "../../api/public-url.js";
+import { emdashPath, stripBasePath } from "../../api/public-url.js";
 import { createFirstAdmin } from "../../api/setup-complete.js";
 import { getBrowserOrigin, getSiteOrigin } from "../../api/site-origin.js";
 
@@ -793,7 +793,10 @@ async function handlePasskeyAuth(
 			if (isApiRoute) {
 				return apiError("NOT_AUTHENTICATED", "Not authenticated", 401);
 			}
-			const loginUrl = new URL("/_emdash/admin/login", getSiteOrigin(url, emdash?.config));
+			const loginUrl = new URL(
+				emdashPath("/_emdash/admin/login"),
+				getSiteOrigin(url, emdash?.config),
+			);
 			// Keep the query string: a token-bearing link that lands here must
 			// still carry its token after login.
 			loginUrl.searchParams.set("redirect", url.pathname + url.search);
@@ -811,7 +814,10 @@ async function handlePasskeyAuth(
 			if (isApiRoute) {
 				return apiError("NOT_FOUND", "User not found", 401);
 			}
-			const loginUrl = new URL("/_emdash/admin/login", getSiteOrigin(url, emdash?.config));
+			const loginUrl = new URL(
+				emdashPath("/_emdash/admin/login"),
+				getSiteOrigin(url, emdash?.config),
+			);
 			return context.redirect(loginUrl.toString());
 		}
 
@@ -822,7 +828,10 @@ async function handlePasskeyAuth(
 			if (isApiRoute) {
 				return apiError("ACCOUNT_DISABLED", "Account disabled", 403);
 			}
-			const loginUrl = new URL("/_emdash/admin/login", getSiteOrigin(url, emdash?.config));
+			const loginUrl = new URL(
+				emdashPath("/_emdash/admin/login"),
+				getSiteOrigin(url, emdash?.config),
+			);
 			loginUrl.searchParams.set("error", "account_disabled");
 			return context.redirect(loginUrl.toString());
 		}
@@ -832,7 +841,7 @@ async function handlePasskeyAuth(
 	} catch (error) {
 		console.error("Auth middleware error:", error);
 		// On error, redirect to login
-		return context.redirect("/_emdash/admin/login");
+		return context.redirect(emdashPath("/_emdash/admin/login"));
 	}
 
 	return next();

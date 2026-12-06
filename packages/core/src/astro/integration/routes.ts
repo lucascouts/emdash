@@ -1216,6 +1216,17 @@ export function injectCoreRoutes(
 }
 
 /**
+ * Serves media under the default `/_emdash` namespace when another
+ * `routePrefix` is configured, because content stores media URLs in that form.
+ */
+export function injectLegacyMediaFileRoute(injectRoute: InjectRoute): void {
+	injectRoute({
+		pattern: "/_emdash/api/media/file/[...key]",
+		entrypoint: resolveRoute("api/media/file/[...key].ts"),
+	});
+}
+
+/**
  * Injects the MCP (Model Context Protocol) server route.
  * Only injected when `mcp: true` is set in the EmDash config.
  */

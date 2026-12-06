@@ -1,5 +1,26 @@
 const TRAILING_SLASH_RE = /\/$/;
 
+declare const __EMDASH_ROUTE_PREFIX__: string | undefined;
+
+const DEFAULT_ROUTE_PREFIX = "/_emdash";
+
+/**
+ * `pathname` without Astro's base and with the configured route prefix mapped
+ * back to `/_emdash`, for comparing with canonical route paths such as
+ * `/_emdash/api`. Mirrors `stripBasePath` in `emdash`'s `api/public-url.ts`.
+ */
+export function stripBasePath(pathname: string): string {
+	const path = stripAstroBase(pathname);
+	const prefix =
+		typeof __EMDASH_ROUTE_PREFIX__ !== "undefined" && __EMDASH_ROUTE_PREFIX__
+			? __EMDASH_ROUTE_PREFIX__
+			: DEFAULT_ROUTE_PREFIX;
+	if (prefix === DEFAULT_ROUTE_PREFIX) return path;
+	if (path === prefix) return DEFAULT_ROUTE_PREFIX;
+	if (path.startsWith(`${prefix}/`)) return `${DEFAULT_ROUTE_PREFIX}${path.slice(prefix.length)}`;
+	return path;
+}
+
 /**
  * `pathname` without Astro's base, for comparing with base-free route paths
  * such as `/_emdash/api`. Astro also serves routes without the base, so a
@@ -9,7 +30,7 @@ const TRAILING_SLASH_RE = /\/$/;
  * is compared with the decoded leading segments. The rest of the pathname
  * keeps its original encoding.
  */
-export function stripBasePath(pathname: string): string {
+function stripAstroBase(pathname: string): string {
 	// Code that Vite leaves external loads this module natively, where
 	// `import.meta.env` is undefined.
 	const base = (import.meta.env?.BASE_URL ?? "/").replace(TRAILING_SLASH_RE, "");

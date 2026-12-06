@@ -63,6 +63,7 @@ import {
 	apiPath,
 	withQuery,
 } from "../lib/api";
+import { ADMIN_BASEPATH, EMDASH_BASE, emdashPath } from "../lib/route-base.js";
 import { cn } from "../lib/utils";
 import { CaretNext } from "./ArrowIcons.js";
 import { MediaImportSummary } from "./MediaImportSummary.js";
@@ -257,7 +258,7 @@ export function WordPressImport() {
 					// Check timestamp (5 minute expiry)
 					if (Date.now() - authData.timestamp < 5 * 60 * 1000) {
 						// Clear the cookie before starting analysis
-						document.cookie = "emdash_wp_auth=; path=/_emdash/; max-age=0";
+						document.cookie = `emdash_wp_auth=; path=${EMDASH_BASE}/; max-age=0`;
 
 						// Set up import source and start analyzing
 						startPluginAnalysis(authData.siteUrl, authData.token);
@@ -556,8 +557,8 @@ export function WordPressImport() {
 			n.toString(36),
 		).join("");
 		const secure = window.location.protocol === "https:" ? "; secure" : "";
-		document.cookie = `emdash_wp_auth_state=${state}; path=/_emdash/; max-age=600; samesite=lax${secure}`;
-		const callbackUrl = `${window.location.origin}${String(withQuery(apiPath`/_emdash/api/import/wordpress-plugin/callback`, { state }))}`;
+		document.cookie = `emdash_wp_auth_state=${state}; path=${EMDASH_BASE}/; max-age=600; samesite=lax${secure}`;
+		const callbackUrl = `${window.location.origin}${emdashPath(String(withQuery(apiPath`/_emdash/api/import/wordpress-plugin/callback`, { state })))}`;
 
 		// WordPress requires a valid UUID for app_id
 		const appId = "a1b2c3d4-e5f6-7890-abcd-ef1234567890";
@@ -2526,7 +2527,7 @@ function CompleteStep({
 				<Button variant="outline" onClick={onReset}>
 					{t`Import Another File`}
 				</Button>
-				<LinkButton href="/_emdash/admin">{t`Go to Dashboard`}</LinkButton>
+				<LinkButton href={ADMIN_BASEPATH}>{t`Go to Dashboard`}</LinkButton>
 			</div>
 		</div>
 	);

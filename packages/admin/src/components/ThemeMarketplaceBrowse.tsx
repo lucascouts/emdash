@@ -29,6 +29,7 @@ import {
 	type ThemeSummary,
 	type ThemeSearchOpts,
 } from "../lib/api/theme-marketplace.js";
+import { emdashPath } from "../lib/route-base.js";
 
 type SortOption = "updated" | "created" | "name";
 
@@ -186,9 +187,10 @@ export function ThemeMarketplaceBrowse() {
 
 function ThemeCard({ theme }: { theme: ThemeSummary }) {
 	const { t } = useLingui();
-	const thumbnailUrl = theme.thumbnailUrl
-		? (tryPath(() => apiPath`/_emdash/api/admin/themes/marketplace/${theme.id}/thumbnail`) ?? null)
-		: null;
+	const thumbnailPath = theme.thumbnailUrl
+		? tryPath(() => apiPath`/_emdash/api/admin/themes/marketplace/${theme.id}/thumbnail`)
+		: undefined;
+	const thumbnailUrl = thumbnailPath ? emdashPath(thumbnailPath) : null;
 
 	const previewMutation = useMutation({
 		mutationFn: () => generatePreviewUrl(theme.previewUrl),

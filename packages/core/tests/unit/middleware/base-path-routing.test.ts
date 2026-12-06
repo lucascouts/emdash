@@ -108,21 +108,45 @@ async function runAuth(pathname: string, opts?: RequestOptions) {
 }
 
 const SITES = [
-	{ name: "root site", base: "/", prefix: "" },
-	{ name: "site with base /cms", base: "/cms/", prefix: "/cms" },
-	{ name: "site with base /cms, unprefixed path", base: "/cms/", prefix: "" },
-	{ name: "site with base /über", base: "/über/", prefix: "/über" },
-	{ name: "site with base /über, lowercase escapes", base: "/über/", prefix: "/%c3%bcber" },
-	{ name: "site with base /my blog", base: "/my blog/", prefix: "/my blog" },
+	{ name: "root site", base: "/", prefix: "", ns: "/_emdash" },
+	{ name: "site with base /cms", base: "/cms/", prefix: "/cms", ns: "/_emdash" },
+	{ name: "site with base /cms, unprefixed path", base: "/cms/", prefix: "", ns: "/_emdash" },
+	{ name: "site with base /über", base: "/über/", prefix: "/über", ns: "/_emdash" },
+	{
+		name: "site with base /über, lowercase escapes",
+		base: "/über/",
+		prefix: "/%c3%bcber",
+		ns: "/_emdash",
+	},
+	{ name: "site with base /my blog", base: "/my blog/", prefix: "/my blog", ns: "/_emdash" },
+	{
+		name: "root site with routePrefix /cms",
+		base: "/",
+		prefix: "",
+		ns: "/cms",
+		routePrefix: "/cms",
+	},
+	{
+		name: "site with base /blog and routePrefix /cms/panel",
+		base: "/blog/",
+		prefix: "/blog",
+		ns: "/cms/panel",
+		routePrefix: "/cms/panel",
+	},
 ];
 
-describe.each(SITES)("$name", ({ base, prefix }) => {
+describe.each(SITES)("$name", ({ base, prefix, ns, routePrefix }) => {
 	beforeEach(() => {
 		vi.stubEnv("BASE_URL", base);
+		if (routePrefix) vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", routePrefix);
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
 	});
 
 	it("rejects a signed-in API write without the request header", async () => {
-		const { response, next } = await runAuth(`${prefix}/_emdash/api/settings`, {
+		const { response, next } = await runAuth(`${prefix}${ns}/api/settings`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 		});
@@ -132,7 +156,7 @@ describe.each(SITES)("$name", ({ base, prefix }) => {
 	});
 
 	it("rejects a signed-in cross-origin text/plain write", async () => {
-		const { response, next } = await runAuth(`${prefix}/_emdash/api/settings`, {
+		const { response, next } = await runAuth(`${prefix}${ns}/api/settings`, {
 			method: "POST",
 			headers: { "Content-Type": "text/plain", Origin: "https://other.example.com" },
 		});
@@ -142,7 +166,7 @@ describe.each(SITES)("$name", ({ base, prefix }) => {
 	});
 
 	it("accepts a signed-in API write with the request header", async () => {
-		const { response, next } = await runAuth(`${prefix}/_emdash/api/settings`, {
+		const { response, next } = await runAuth(`${prefix}${ns}/api/settings`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json", "X-EmDash-Request": "1" },
 		});
@@ -152,7 +176,7 @@ describe.each(SITES)("$name", ({ base, prefix }) => {
 	});
 
 	it("asks the external provider even when a session exists", async () => {
-		const { response, next } = await runAuth(`${prefix}/_emdash/api/settings`, {
+		const { response, next } = await runAuth(`${prefix}${ns}/api/settings`, {
 			auth: EXTERNAL_AUTH,
 		});
 
@@ -162,21 +186,21 @@ describe.each(SITES)("$name", ({ base, prefix }) => {
 	});
 
 	it("sends the admin Content-Security-Policy on admin pages", async () => {
-		const { response } = await runAuth(`${prefix}/_emdash/admin`);
+		const { response } = await runAuth(`${prefix}${ns}/admin`);
 
 		expect(response.status).toBe(200);
 		expect(response.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
 	});
 
 	it("redirects an anonymous admin page to login", async () => {
-		const { response } = await runAuth(`${prefix}/_emdash/admin`, { withSession: false });
+		const { response } = await runAuth(`${prefix}${ns}/admin`, { withSession: false });
 
 		expect(response.status).toBe(302);
-		expect(response.headers.get("Location")).toContain("/_emdash/admin/login");
+		expect(response.headers.get("Location")).toContain(`${ns}/admin/login`);
 	});
 
 	it("applies the Origin check to plugin route writes", async () => {
-		const { response, next } = await runAuth(`${prefix}/_emdash/api/plugins/example/action`, {
+		const { response, next } = await runAuth(`${prefix}${ns}/api/plugins/example/action`, {
 			method: "POST",
 			headers: { "Content-Type": "text/plain", Origin: "https://other.example.com" },
 		});
@@ -186,7 +210,7 @@ describe.each(SITES)("$name", ({ base, prefix }) => {
 	});
 
 	it("still applies the Origin check to public API writes", async () => {
-		const { response, next } = await runAuth(`${prefix}/_emdash/api/auth/passkey/options`, {
+		const { response, next } = await runAuth(`${prefix}${ns}/api/auth/passkey/options`, {
 			method: "POST",
 			headers: { "Content-Type": "application/json", Origin: "https://other.example.com" },
 			withSession: false,
@@ -200,13 +224,13 @@ describe.each(SITES)("$name", ({ base, prefix }) => {
 		const headers = { "Content-Type": "application/json", Authorization: "Bearer ec_pat_example" };
 
 		resolveApiToken.mockResolvedValue({ userId, scopes: ["content:read"] });
-		const denied = await runAuth(`${prefix}/_emdash/api/settings`, {
+		const denied = await runAuth(`${prefix}${ns}/api/settings`, {
 			method: "POST",
 			headers,
 			withSession: false,
 		});
 		resolveApiToken.mockResolvedValue({ userId, scopes: ["admin"] });
-		const allowed = await runAuth(`${prefix}/_emdash/api/settings`, {
+		const allowed = await runAuth(`${prefix}${ns}/api/settings`, {
 			method: "POST",
 			headers,
 			withSession: false,
@@ -220,11 +244,11 @@ describe.each(SITES)("$name", ({ base, prefix }) => {
 
 	it("redirects admin pages to setup until setup is complete", async () => {
 		const next = vi.fn(async () => new Response("ok"));
-		const response = await setupOnRequest(buildContext(`${prefix}/_emdash/admin`), next);
+		const response = await setupOnRequest(buildContext(`${prefix}${ns}/admin`), next);
 
 		expect(next).not.toHaveBeenCalled();
 		expect(response.status).toBe(302);
-		expect(response.headers.get("Location")).toBe("/_emdash/admin/setup");
+		expect(response.headers.get("Location")).toBe(`${base.slice(0, -1)}${ns}/admin/setup`);
 	});
 
 	it("leaves public pages to the site", async () => {
@@ -254,6 +278,26 @@ describe("a path that only starts with the base characters", () => {
 
 		const { response, next } = await runAuth("/%C3%BC%ZZber/_emdash/api/settings", {
 			withSession: false,
+		});
+		expect(next).toHaveBeenCalledOnce();
+		expect(response.status).toBe(200);
+	});
+});
+
+describe("a configured routePrefix", () => {
+	beforeEach(() => {
+		vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", "/cms");
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("does not claim a page that only starts with the prefix characters", async () => {
+		expect(stripBasePath("/cmsx/api/settings")).toBe("/cmsx/api/settings");
+		const { response, next } = await runAuth("/cmsx/api/settings", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
 		});
 		expect(next).toHaveBeenCalledOnce();
 		expect(response.status).toBe(200);

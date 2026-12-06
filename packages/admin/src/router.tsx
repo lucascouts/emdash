@@ -189,6 +189,7 @@ import {
 	lastAutosavedDrafts,
 	withAutosavedDraft,
 } from "./lib/revision-list-cache.js";
+import { ADMIN_BASEPATH } from "./lib/route-base.js";
 import { sanitizeRedirectUrl } from "./lib/url";
 import { usePagedQuery } from "./lib/use-paged-query";
 import { useEntryLock } from "./lib/useEntryLock";
@@ -492,7 +493,7 @@ const loginRoute = createRoute({
 function LoginPageWrapper() {
 	// Extract redirect URL from query params, sanitized to prevent open redirect / XSS
 	const searchParams = new URLSearchParams(window.location.search);
-	const redirect = sanitizeRedirectUrl(searchParams.get("redirect") || "/_emdash/admin");
+	const redirect = sanitizeRedirectUrl(searchParams.get("redirect") || ADMIN_BASEPATH);
 	return <LoginPage redirectUrl={redirect} />;
 }
 
@@ -509,7 +510,7 @@ const magicLinkConfirmRoute = createRoute({
 
 function MagicLinkConfirmPageWrapper() {
 	const { token, redirect } = useSearch({ from: "/login/magic-link" });
-	const safeRedirect = sanitizeRedirectUrl(redirect || "/_emdash/admin");
+	const safeRedirect = sanitizeRedirectUrl(redirect || ADMIN_BASEPATH);
 	return <MagicLinkConfirmPage token={token ?? null} redirectUrl={safeRedirect} />;
 }
 
@@ -4142,7 +4143,7 @@ export function createAdminRouter(queryClient: QueryClient) {
 	return createRouter({
 		routeTree,
 		context: { queryClient },
-		basepath: "/_emdash/admin",
+		basepath: ADMIN_BASEPATH,
 		defaultPreload: "intent",
 	});
 }

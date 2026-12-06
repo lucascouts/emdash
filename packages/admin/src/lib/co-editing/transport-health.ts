@@ -3,6 +3,8 @@
  * server, and when an outdated admin last reloaded.
  */
 
+import { EMDASH_BASE } from "../route-base.js";
+
 /**
  * A session cookie, so the rule lasts as long as the browser session, in every tab. Its value is
  * `failed=<n>&opened=1&single=1`, each part present only when set.
@@ -91,9 +93,7 @@ function writeCookie(state: CookieState): void {
 	document.cookie = `${TRANSPORT_COOKIE}=${params.toString()}; Path=${adminBase()}; SameSite=Lax${secure}`;
 }
 
-/** `/_emdash` under whatever base path the site serves the admin from. */
+/** A cookie is readable only on pages under its path. */
 function adminBase(): string {
-	const index = location.pathname.indexOf("/_emdash/");
-	// A cookie is readable only on pages under its path.
-	return index >= 0 ? `${location.pathname.slice(0, index)}/_emdash` : "/";
+	return EMDASH_BASE;
 }

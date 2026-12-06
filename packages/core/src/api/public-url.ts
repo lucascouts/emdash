@@ -93,16 +93,59 @@ export function getBasePath(): string {
 	return (import.meta.env?.BASE_URL ?? "/").replace(TRAILING_SLASH_RE, "");
 }
 
+declare const __EMDASH_ROUTE_PREFIX__: string | undefined;
+
+/** The canonical namespace that route checks and `emdashPath()` inputs are written against. */
+export const DEFAULT_ROUTE_PREFIX = "/_emdash";
+
+/** The configured `routePrefix`, `/_emdash` unless the site chose another one. */
+export function getRoutePrefix(): string {
+	return typeof __EMDASH_ROUTE_PREFIX__ !== "undefined" && __EMDASH_ROUTE_PREFIX__
+		? __EMDASH_ROUTE_PREFIX__
+		: DEFAULT_ROUTE_PREFIX;
+}
+
 /**
- * `pathname` without Astro's base, for comparing with base-free route paths
- * such as `/_emdash/api`. Astro also serves routes without the base, so a
- * pathname that does not start with it is returned unchanged.
+ * Browser-facing path of an EmDash route, under Astro's base and the configured
+ * route prefix. Takes the canonical `/_emdash/...` form so call sites stay
+ * greppable: `emdashPath("/_emdash/admin/login")` -> `/blog/cms/admin/login`.
+ */
+export function emdashPath(canonicalPath: string): string {
+	const rest = canonicalPath.startsWith(`${DEFAULT_ROUTE_PREFIX}/`)
+		? canonicalPath.slice(DEFAULT_ROUTE_PREFIX.length)
+		: canonicalPath === DEFAULT_ROUTE_PREFIX
+			? ""
+			: undefined;
+	if (rest === undefined) return withBase(canonicalPath);
+	return `${getBasePath()}${getRoutePrefix()}${rest}`;
+}
+
+/** Map a base-free pathname under the configured prefix to its canonical `/_emdash` form. */
+function canonicalizeRoutePrefix(pathname: string): string {
+	const prefix = getRoutePrefix();
+	if (prefix === DEFAULT_ROUTE_PREFIX) return pathname;
+	if (pathname === prefix) return DEFAULT_ROUTE_PREFIX;
+	if (pathname.startsWith(`${prefix}/`)) {
+		return `${DEFAULT_ROUTE_PREFIX}${pathname.slice(prefix.length)}`;
+	}
+	return pathname;
+}
+
+/**
+ * `pathname` without Astro's base and with the configured route prefix mapped
+ * back to `/_emdash`, for comparing with canonical route paths such as
+ * `/_emdash/api`. Astro also serves routes without the base, so a pathname
+ * that does not start with it keeps its leading segments.
  *
  * Astro serves a base such as `/über` at its percent-encoded form, so the base
  * is compared with the decoded leading segments. The rest of the pathname
  * keeps its original encoding.
  */
 export function stripBasePath(pathname: string): string {
+	return canonicalizeRoutePrefix(stripAstroBase(pathname));
+}
+
+function stripAstroBase(pathname: string): string {
 	const base = getBasePath();
 	if (!base) return pathname;
 	if (pathname.startsWith(`${base}/`)) return pathname.slice(base.length);

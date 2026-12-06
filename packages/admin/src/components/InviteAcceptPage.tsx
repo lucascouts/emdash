@@ -13,6 +13,7 @@ import { apiPath } from "../api-path.js";
 import { useAdminBranding } from "../lib/admin-branding-context";
 import { validateInviteToken, type InviteVerifyResult } from "../lib/api";
 import { useAuthProviderList } from "../lib/auth-provider-context";
+import { ADMIN_BASEPATH } from "../lib/route-base.js";
 import { PasskeyRegistration } from "./auth/PasskeyRegistration";
 import { BrandLogo } from "./Logo.js";
 import { RouterLinkButton } from "./RouterLinkButton.js";
@@ -28,7 +29,7 @@ interface RegisterStepProps {
 }
 
 function handleInviteSuccess() {
-	window.location.href = "/_emdash/admin";
+	window.location.href = ADMIN_BASEPATH;
 }
 
 function RegisterStep({ inviteData, token }: RegisterStepProps) {

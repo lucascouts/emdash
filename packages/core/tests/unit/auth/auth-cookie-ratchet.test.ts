@@ -37,8 +37,8 @@ const ALLOWED: Record<string, { reason: string; sites: string[] }> = {
 	"packages/admin/src/components/WordPressImport.tsx": {
 		reason: "the import wizard's side of the WordPress import cookies",
 		sites: [
-			'document.cookie = "emdash_wp_auth=; path=/_emdash/; max-age=0";',
-			"document.cookie = `emdash_wp_auth_state=${state}; path=/_emdash/; max-age=600; samesite=lax${secure}`;",
+			"document.cookie = `emdash_wp_auth=; path=${EMDASH_BASE}/; max-age=0`;",
+			"document.cookie = `emdash_wp_auth_state=${state}; path=${EMDASH_BASE}/; max-age=600; samesite=lax${secure}`;",
 		],
 	},
 	"packages/cloudflare/src/db/d1.ts": {
@@ -67,7 +67,7 @@ const ALLOWED: Record<string, { reason: string; sites: string[] }> = {
 	"packages/admin/src/locales/useLocale.ts": {
 		reason: "admin language preference",
 		sites: [
-			"document.cookie = `emdash-locale=${code}; Path=/_emdash; SameSite=Lax; Max-Age=31536000${secure}`;",
+			"document.cookie = `emdash-locale=${code}; Path=${EMDASH_BASE}; SameSite=Lax; Max-Age=31536000${secure}`;",
 		],
 	},
 	"packages/admin/src/lib/co-editing/transport-health.ts": {

@@ -15,7 +15,7 @@
 import { defineMiddleware } from "astro:middleware";
 
 import { apiError } from "../../api/error.js";
-import { stripBasePath } from "../../api/public-url.js";
+import { emdashPath, stripBasePath } from "../../api/public-url.js";
 import {
 	isSetupKnownComplete,
 	clearSetupComplete,
@@ -66,7 +66,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 			if (!isComplete) {
 				// Redirect to setup wizard
 				clearSetupComplete();
-				return context.redirect("/_emdash/admin/setup");
+				return context.redirect(emdashPath("/_emdash/admin/setup"));
 			}
 
 			// Check auth mode - user verification differs by mode
@@ -86,7 +86,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 				if (Number(userCount.count) === 0) {
 					// No users - need to complete admin creation
 					clearSetupComplete();
-					return context.redirect("/_emdash/admin/setup");
+					return context.redirect(emdashPath("/_emdash/admin/setup"));
 				}
 			}
 			markSetupComplete();
@@ -95,7 +95,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 			// This handles fresh installations where migrations haven't run
 			if (error instanceof Error && error.message.includes("no such table")) {
 				clearSetupComplete();
-				return context.redirect("/_emdash/admin/setup");
+				return context.redirect(emdashPath("/_emdash/admin/setup"));
 			}
 
 			// Other errors - let the admin handle them

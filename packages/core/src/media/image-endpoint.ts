@@ -14,6 +14,7 @@
 
 import mime from "mime/lite";
 
+import { stripBasePath } from "../api/public-url.js";
 import { INTERNAL_MEDIA_PREFIX } from "./normalize.js";
 
 /** Output formats the wrapped endpoint can produce on Cloudflare. */
@@ -392,7 +393,7 @@ function internalMediaPathname(href: string | null | undefined): string | null {
 	if (!href) return null;
 	let pathname: string;
 	try {
-		pathname = new URL(href, "http://localhost").pathname;
+		pathname = stripBasePath(new URL(href, "http://localhost").pathname);
 	} catch {
 		return null;
 	}

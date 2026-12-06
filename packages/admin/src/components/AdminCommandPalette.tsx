@@ -20,6 +20,7 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { apiPath, withQuery } from "../api-path.js";
 import { apiFetch, type AdminManifest } from "../lib/api/client.js";
 import { useCurrentUser } from "../lib/api/current-user";
+import { ADMIN_BASEPATH } from "../lib/route-base.js";
 import { ADMIN_NAV_ICONS, getCollectionNavIcon, resolveNavIcon } from "./admin-navigation-icons.js";
 import {
 	declaredLabelTranslator,
@@ -429,7 +430,7 @@ export function AdminCommandPalette({ manifest }: AdminCommandPaletteProps) {
 				const path = item.params
 					? item.to.replace(ROUTE_PARAM_REGEX, (_, key) => item.params?.[key] ?? "")
 					: item.to;
-				window.open(`/_emdash/admin${path}`, "_blank");
+				window.open(`${ADMIN_BASEPATH}${path}`, "_blank");
 			} else {
 				// Navigate within the app
 				void navigate({

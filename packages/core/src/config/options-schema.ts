@@ -57,6 +57,7 @@ const configShape = {
 	maxUploadSize: z.number({ error: "Expected a number of bytes" }).positive(),
 	siteUrl: z.string(),
 	allowedOrigins: stringList,
+	routePrefix: z.string(),
 	trustedProxyHeaders: stringList,
 	middleware: z.unknown(),
 	playground: z.object({ middlewareEntrypoint: z.string() }),

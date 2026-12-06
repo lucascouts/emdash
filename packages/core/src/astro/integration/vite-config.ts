@@ -478,6 +478,7 @@ export function createVirtualModulesPlugin(options: VitePluginOptions, devServer
 // Matches the admin stylesheet import with or without a trailing query (e.g.
 // `?url`), so both forms resolve to dist rather than the source alias.
 const ADMIN_STYLES_ALIAS = /^@emdash-cms\/admin\/styles\.css/;
+const TRAILING_SLASHES = /\/+$/;
 
 const NODE_NATIVE_EXTERNALS = ["@libsql/kysely-libsql", "pg"];
 
@@ -607,6 +608,13 @@ export function createViteConfig(
 				isDev && process.env["EMDASH_PSEUDO_LOCALE"] === "1",
 			),
 			__EMDASH_ADMIN_LOCALES__: JSON.stringify(adminLocales ?? null),
+			__EMDASH_ROUTE_PREFIX__: JSON.stringify(options.resolvedConfig.routePrefix ?? "/_emdash"),
+			__EMDASH_ASTRO_BASE__: JSON.stringify(
+				(options.astroConfig.base ?? "/").replace(TRAILING_SLASHES, ""),
+			),
+			__EMDASH_ROUTE_BASE__: JSON.stringify(
+				`${(options.astroConfig.base ?? "/").replace(TRAILING_SLASHES, "")}${options.resolvedConfig.routePrefix ?? "/_emdash"}`,
+			),
 		},
 		resolve: {
 			dedupe: ["@emdash-cms/admin", "react", "react-dom"],

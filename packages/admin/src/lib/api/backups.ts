@@ -6,6 +6,7 @@ import { i18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 
 import { apiPath, tryPath } from "../../api-path.js";
+import { emdashPath } from "../route-base.js";
 import { API_BASE_PATH, apiFetch, parseApiResponse } from "./client.js";
 
 // =============================================================================
@@ -62,9 +63,12 @@ export async function deleteBackupArchive(name: string): Promise<void> {
 }
 
 /** URL for the one-click full backup download (plain GET, session cookie auth). */
-export const BACKUP_EXPORT_URL = String(apiPath`${API_BASE_PATH}/settings/backups/export`);
+export const BACKUP_EXPORT_URL = emdashPath(
+	String(apiPath`${API_BASE_PATH}/settings/backups/export`),
+);
 
 /** URL for downloading a stored archive, or `undefined` if the name cannot be a path segment. */
 export function backupArchiveUrl(name: string): string | undefined {
-	return tryPath(() => apiPath`${API_BASE_PATH}/settings/backups/archives/${name}`);
+	const path = tryPath(() => apiPath`${API_BASE_PATH}/settings/backups/archives/${name}`);
+	return path === undefined ? undefined : emdashPath(path);
 }

@@ -7,9 +7,10 @@ import { i18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 
 import { apiPath, isApiPath, type ApiPath } from "../../api-path.js";
+import { emdashPath } from "../route-base.js";
 import type { EditorDraftAccessDeclaration } from "../sandboxed-editor-extensions.js";
 
-export const API_BASE = "/_emdash/api";
+export const API_BASE = emdashPath("/_emdash/api");
 
 /** `API_BASE` as an `ApiPath`, for building paths with `apiPath`. */
 export const API_BASE_PATH: ApiPath = apiPath`/_emdash/api`;
@@ -42,7 +43,10 @@ async function sendApiRequest(
 ): Promise<Response> {
 	const headers = new Headers(init?.headers);
 	headers.set("X-EmDash-Request", "1");
-	const response = await fetch(input, { ...init, headers });
+	const response = await fetch(typeof input === "string" ? emdashPath(input) : input, {
+		...init,
+		headers,
+	});
 	if (response.status === 403) {
 		for (const listener of forbiddenResponseListeners) listener();
 	}

@@ -22,6 +22,7 @@ import { useAdminBranding } from "../lib/admin-branding-context.js";
 import { apiFetch, parseApiResponse } from "../lib/api/client";
 import { useAuthProviderList, type AuthProviderModule } from "../lib/auth-provider-context";
 import { navigateTo } from "../lib/navigation.js";
+import { ADMIN_BASEPATH } from "../lib/route-base.js";
 import { PasskeyRegistration } from "./auth/PasskeyRegistration";
 import { BrandLogo } from "./Logo.js";
 
@@ -89,8 +90,8 @@ type WizardStep = "site" | "admin" | "passkey";
 
 type StartWith = "sample" | "empty" | "import";
 
-const ADMIN_HOME_URL = "/_emdash/admin";
-const START_IMPORT_URL = "/_emdash/admin/settings/transfer?start=import";
+const ADMIN_HOME_URL = ADMIN_BASEPATH;
+const START_IMPORT_URL = `${ADMIN_BASEPATH}/settings/transfer?start=import`;
 const SETUP_ADMIN_PATH = apiPath`/_emdash/api/setup/admin`;
 const SETUP_ADMIN_VERIFY_PATH = apiPath`/_emdash/api/setup/admin/verify`;
 
@@ -582,7 +583,7 @@ export function SetupWizard() {
 
 	// Redirect if setup already complete
 	if (!statusLoading && status && !status.needsSetup) {
-		window.location.href = "/_emdash/admin";
+		window.location.href = ADMIN_BASEPATH;
 		return null;
 	}
 

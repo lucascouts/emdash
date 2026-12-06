@@ -23,6 +23,7 @@ import { useAdminBranding } from "../lib/admin-branding-context";
 import { apiPath, fetchAuthMode } from "../lib/api";
 import { apiFetch } from "../lib/api/client";
 import { useAuthProviderList } from "../lib/auth-provider-context";
+import { ADMIN_BASEPATH } from "../lib/route-base.js";
 import { sanitizeRedirectUrl } from "../lib/url";
 import { SUPPORTED_LOCALES } from "../locales/index.js";
 import { useLocale } from "../locales/useLocale.js";
@@ -168,7 +169,7 @@ function MagicLinkForm({ onBack }: MagicLinkFormProps) {
 // Main Component
 // ============================================================================
 
-export function LoginPage({ redirectUrl = "/_emdash/admin" }: LoginPageProps) {
+export function LoginPage({ redirectUrl = ADMIN_BASEPATH }: LoginPageProps) {
 	// Defense-in-depth: sanitize even if the caller already validated
 	const safeRedirectUrl = sanitizeRedirectUrl(redirectUrl);
 	const { t } = useLingui();

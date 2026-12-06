@@ -7,6 +7,7 @@ import * as React from "react";
 import { apiPath } from "../api-path.js";
 import { apiFetch } from "../lib/api/client";
 import { useCurrentUser } from "../lib/api/current-user";
+import { ADMIN_BASEPATH } from "../lib/route-base.js";
 import { AdminBreadcrumbs } from "./AdminBreadcrumbs.js";
 import { Sidebar } from "./Sidebar";
 import { ThemeToggle } from "./ThemeToggle";
@@ -28,7 +29,7 @@ async function handleLogout() {
 		method: "POST",
 		credentials: "same-origin",
 	});
-	window.location.href = "/_emdash/admin/login";
+	window.location.href = `${ADMIN_BASEPATH}/login`;
 }
 
 /**

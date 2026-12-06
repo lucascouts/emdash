@@ -40,7 +40,7 @@ import { createStorage as virtualCreateStorage } from "virtual:emdash/storage";
 import { after } from "../after.js";
 import { apiError } from "../api/error.js";
 import { APPROVE_GUARD_PATH } from "../api/oauth-approve-guard.js";
-import { stripBasePath } from "../api/public-url.js";
+import { emdashPath, stripBasePath } from "../api/public-url.js";
 import {
 	adoptUnprefixedSessionCookie,
 	DEFAULT_SESSION_COOKIE,
@@ -526,7 +526,9 @@ function migrationRequiredResponse(): Response {
 
 function unmigratedDatabaseResponse(): Response {
 	return new Response(
-		'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Site unavailable</title></head><body><p>This site\'s database has not been migrated yet. <a href="/_emdash/admin/setup">Set up EmDash</a></p></body></html>',
+		'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Site unavailable</title></head><body><p>This site\'s database has not been migrated yet. <a href="' +
+			emdashPath("/_emdash/admin/setup") +
+			'">Set up EmDash</a></p></body></html>',
 		{
 			status: 503,
 			headers: {

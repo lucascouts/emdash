@@ -6,6 +6,7 @@ import { i18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 
 import { apiPath, pathSegments, tryPath, withQuery, type ApiPath } from "../../api-path.js";
+import { emdashPath } from "../route-base.js";
 import { API_BASE_PATH, apiFetch, parseApiResponse, throwResponseError } from "./client.js";
 
 const TRANSFER_BASE = apiPath`${API_BASE_PATH}/admin/transfer`;
@@ -374,7 +375,8 @@ export function fetchTransferExportFile(
  * cannot be a path segment.
  */
 export function transferExportArchiveUrl(id: string): string | undefined {
-	return tryPath(() => operationUrl("exports", id, apiPath`/archive`));
+	const path = tryPath(() => operationUrl("exports", id, apiPath`/archive`));
+	return path === undefined ? undefined : emdashPath(path);
 }
 
 // =============================================================================

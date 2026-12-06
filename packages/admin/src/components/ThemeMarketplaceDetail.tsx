@@ -25,6 +25,7 @@ import * as React from "react";
 
 import { apiPath, tryPath } from "../api-path.js";
 import { fetchTheme, generatePreviewUrl } from "../lib/api/theme-marketplace.js";
+import { emdashPath } from "../lib/route-base.js";
 import { ArrowPrev, CaretNext, CaretPrev } from "./ArrowIcons.js";
 
 /** Only allow safe URL protocols for external links */
@@ -96,9 +97,10 @@ export function ThemeMarketplaceDetail({ themeId }: ThemeMarketplaceDetailProps)
 		);
 	}
 
-	const thumbnailUrl = theme.hasThumbnail
-		? (tryPath(() => apiPath`/_emdash/api/admin/themes/marketplace/${theme.id}/thumbnail`) ?? null)
-		: null;
+	const thumbnailPath = theme.hasThumbnail
+		? tryPath(() => apiPath`/_emdash/api/admin/themes/marketplace/${theme.id}/thumbnail`)
+		: undefined;
+	const thumbnailUrl = thumbnailPath ? emdashPath(thumbnailPath) : null;
 
 	return (
 		<div className="space-y-6">

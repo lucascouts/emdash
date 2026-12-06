@@ -39,6 +39,7 @@ import { i18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 
 import { apiPath, withQuery } from "../../api-path.js";
+import { emdashPath } from "../route-base.js";
 import {
 	API_BASE_PATH,
 	ApiResponseError,
@@ -641,7 +642,7 @@ export function artifactProxyUrl(coords: ArtifactCoords): string {
 	if (coords.kind === "screenshot" && coords.index !== undefined) {
 		params.set("index", String(coords.index));
 	}
-	return String(withQuery(ARTIFACT_PROXY_ENDPOINT, params));
+	return emdashPath(String(withQuery(ARTIFACT_PROXY_ENDPOINT, params)));
 }
 
 /**

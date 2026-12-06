@@ -1,3 +1,6 @@
+import { escapeHtml } from "../api/escape.js";
+import { emdashPath, getBasePath, getRoutePrefix } from "../api/public-url.js";
+
 /**
  * EmDash Toolbar Bootstrap (toolbar: "client")
  *
@@ -39,7 +42,34 @@ export const TOOLBAR_LABELS_KEY = "emdash-toolbar-labels";
  */
 export const EDIT_PARAM = "_edit";
 
+/**
+ * `data-route-base` and `data-admin-base` attributes for an element the toolbar
+ * scripts read, so they reach routes moved by `routePrefix`, `adminPath` or
+ * Astro's `base`. Empty when EmDash is served at `/_emdash`.
+ */
+export function toolbarRouteAttributes(): string {
+	const routeBase = `${getBasePath()}${getRoutePrefix()}`;
+	const adminBase = emdashPath("/_emdash/admin");
+	if (routeBase === "/_emdash" && adminBase === "/_emdash/admin") return "";
+	return ` data-route-base="${escapeHtml(routeBase)}" data-admin-base="${escapeHtml(adminBase)}"`;
+}
+
 export const TOOLBAR_BOOTSTRAP_SCRIPT = `
+(function(script) {
+var routeBase = script && script.getAttribute("data-route-base");
+var adminBase = script && script.getAttribute("data-admin-base");
+
+// Maps a canonical /_emdash path to where this site serves it.
+function servedPath(path) {
+  if (adminBase != null && (path === "/_emdash/admin" || path.indexOf("/_emdash/admin/") === 0)) {
+    return adminBase + path.slice("/_emdash/admin".length);
+  }
+  if (routeBase != null && path.indexOf("/_emdash/") === 0) {
+    return routeBase + path.slice("/_emdash".length);
+  }
+  return path;
+}
+
 (function mountToolbar() {
   var flag, dismissed, labelsRaw;
   var labels = null;
@@ -60,7 +90,7 @@ export const TOOLBAR_BOOTSTRAP_SCRIPT = `
     } catch (e) {}
   }
   if (!labels) {
-    fetch("/_emdash/api/visual-editing/toolbar-labels", { credentials: "same-origin" })
+    fetch(servedPath("/_emdash/api/visual-editing/toolbar-labels"), { credentials: "same-origin" })
       .then(function(response) { return response.ok ? response.json() : null; })
       .then(function(body) {
         var fetched = body && body.data;
@@ -100,7 +130,7 @@ export const TOOLBAR_BOOTSTRAP_SCRIPT = `
 
   editBtn.addEventListener("click", function() {
     editBtn.disabled = true;
-    fetch("/_emdash/api/auth/me", {
+    fetch(servedPath("/_emdash/api/auth/me"), {
       credentials: "same-origin",
       headers: { "X-EmDash-Request": "1" }
     })
@@ -117,7 +147,7 @@ export const TOOLBAR_BOOTSTRAP_SCRIPT = `
         root.remove();
       } else {
         // No session — go to the admin login page.
-        location.href = "/_emdash/admin/login";
+        location.href = servedPath("/_emdash/admin/login");
       }
     })
     .catch(function() {
@@ -137,11 +167,12 @@ export const TOOLBAR_BOOTSTRAP_SCRIPT = `
   root.appendChild(inner);
   document.body.appendChild(root);
 })();
+})(document.currentScript);
 `;
 
 export function renderToolbarBootstrap(): string {
 	return `
 <!-- EmDash Toolbar Bootstrap -->
-<script>${TOOLBAR_BOOTSTRAP_SCRIPT}</script>
+<script${toolbarRouteAttributes()}>${TOOLBAR_BOOTSTRAP_SCRIPT}</script>
 `;
 }
