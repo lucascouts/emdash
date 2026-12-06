@@ -112,6 +112,9 @@ export const Permissions = {
 	// Auth
 	"auth:manage_own_credentials": Role.SUBSCRIBER,
 	"auth:manage_connections": Role.ADMIN,
+
+	// API tokens
+	"api_tokens:manage": Role.ADMIN,
 } as const;
 
 export type Permission = keyof typeof Permissions;

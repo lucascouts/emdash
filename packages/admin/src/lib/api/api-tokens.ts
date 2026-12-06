@@ -22,6 +22,12 @@ export interface ApiTokenInfo {
 	expiresAt: string | null;
 	lastUsedAt: string | null;
 	createdAt: string;
+	/** IPs or CIDR ranges allowed to use the token. Empty = any. */
+	allowedIps?: string[];
+	/** IPs or CIDR ranges refused even when allowed. */
+	deniedIps?: string[];
+	/** After a roll, when the replaced secret stops working. */
+	previousTokenExpiresAt?: string | null;
 }
 
 /** Result from creating a new token */
@@ -37,6 +43,17 @@ export interface CreateApiTokenInput {
 	name: string;
 	scopes: string[];
 	expiresAt?: string;
+	allowedIps?: string[];
+	deniedIps?: string[];
+}
+
+/** Input for updating a token. Omitted fields are unchanged. */
+export interface UpdateApiTokenInput {
+	name?: string;
+	/** `null` removes the expiry. */
+	expiresAt?: string | null;
+	allowedIps?: string[];
+	deniedIps?: string[];
 }
 
 /**
@@ -101,4 +118,37 @@ export async function revokeApiToken(id: string): Promise<void> {
 	});
 
 	if (!response.ok) await throwResponseError(response, i18n._(msg`Failed to revoke API token`));
+}
+
+/**
+ * Update an API token's name, expiry, or IP rules
+ */
+export async function updateApiToken(
+	id: string,
+	input: UpdateApiTokenInput,
+): Promise<ApiTokenInfo> {
+	const response = await apiFetch(apiPath`${API_BASE_PATH}/admin/api-tokens/${id}`, {
+		method: "PATCH",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(input),
+	});
+
+	return parseApiResponse<ApiTokenInfo>(response, i18n._(msg`Failed to update API token`));
+}
+
+/**
+ * Replace an API token's secret. The old secret keeps working for
+ * `gracePeriodSeconds`.
+ */
+export async function rollApiToken(
+	id: string,
+	gracePeriodSeconds: number,
+): Promise<ApiTokenCreateResult> {
+	const response = await apiFetch(apiPath`${API_BASE_PATH}/admin/api-tokens/${id}/roll`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ gracePeriodSeconds }),
+	});
+
+	return parseApiResponse<ApiTokenCreateResult>(response, i18n._(msg`Failed to roll API token`));
 }

@@ -362,6 +362,10 @@ export interface ApiTokenTable {
 	expires_at: string | null; // null = no expiry
 	last_used_at: string | null;
 	created_at: Generated<string>;
+	allowed_ips: string | null; // JSON array of IPs/CIDRs; null = any
+	denied_ips: string | null; // JSON array of IPs/CIDRs; null = none
+	previous_token_hash: string | null; // replaced secret, valid during the roll grace period
+	previous_token_expires_at: string | null;
 }
 
 export interface OAuthTokenTable {

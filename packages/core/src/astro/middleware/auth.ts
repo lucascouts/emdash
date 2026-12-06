@@ -40,7 +40,9 @@ import {
 import { hasScope, TRANSFER_SCOPES } from "../../auth/api-tokens.js";
 import { DEFAULT_SESSION_COOKIE, deleteUnprefixedSessionCookie } from "../../auth/auth-cookie.js";
 import { getAuthMode, type ExternalAuthMode } from "../../auth/mode.js";
+import { getClientIp } from "../../auth/rate-limit.js";
 import { startUserSession } from "../../auth/start-user-session.js";
+import { getTrustedProxyHeaders } from "../../auth/trusted-proxy.js";
 import type { AuthResult, ExternalAuthConfig } from "../../auth/types.js";
 import { getRegistryConfigInput } from "../../registry/config.js";
 import { resolveSessionUser } from "../session-user.js";
@@ -750,7 +752,9 @@ async function handleBearerAuth(
 	let resolved: ResolvedBearerToken | null = null;
 
 	if (token.startsWith("ec_pat_")) {
-		resolved = await resolveApiToken(emdash.db, token);
+		resolved = await resolveApiToken(emdash.db, token, {
+			clientIp: getClientIp(context.request, getTrustedProxyHeaders(emdash.config)),
+		});
 	} else if (token.startsWith("ec_oat_")) {
 		resolved = await resolveOAuthToken(emdash.db, token);
 	} else {

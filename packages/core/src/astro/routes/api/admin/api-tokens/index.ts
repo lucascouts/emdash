@@ -7,23 +7,13 @@
 
 import { Role } from "@emdash-cms/auth";
 import type { APIRoute } from "astro";
-import { z } from "zod";
 
 import { apiError, handleError, unwrapResult } from "#api/error.js";
 import { handleApiTokenCreate, handleApiTokenList } from "#api/handlers/api-tokens.js";
 import { isParseError, parseBody } from "#api/parse.js";
-import { isValidScope } from "#auth/api-tokens.js";
+import { apiTokenCreateBody } from "#api/schemas/api-tokens.js";
 
 export const prerender = false;
-
-const createTokenSchema = z.object({
-	name: z.string().min(1).max(100),
-	scopes: z.array(z.string().refine(isValidScope)).min(1),
-	expiresAt: z.iso
-		.datetime()
-		.or(z.iso.datetime({ precision: -1 }))
-		.optional(),
-});
 
 /**
  * List API tokens for the current user.
@@ -60,7 +50,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	}
 
 	try {
-		const body = await parseBody(request, createTokenSchema);
+		const body = await parseBody(request, apiTokenCreateBody);
 		if (isParseError(body)) return body;
 
 		const result = await handleApiTokenCreate(emdash.db, user.id, body);

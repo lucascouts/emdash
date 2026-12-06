@@ -8,12 +8,17 @@ import type {
 	ApiTokenCreateResult,
 	ApiTokenInfo,
 	CreateApiTokenInput,
+	UpdateApiTokenInput,
 } from "../../../src/lib/api/api-tokens.js";
 import { render } from "../../utils/render.js";
 
 const mockFetchApiTokens = vi.fn<() => Promise<ApiTokenInfo[]>>();
 const mockCreateApiToken = vi.fn<(input: CreateApiTokenInput) => Promise<ApiTokenCreateResult>>();
 const mockRevokeApiToken = vi.fn<(id: string) => Promise<void>>();
+const mockUpdateApiToken =
+	vi.fn<(id: string, input: UpdateApiTokenInput) => Promise<ApiTokenInfo>>();
+const mockRollApiToken =
+	vi.fn<(id: string, gracePeriodSeconds: number) => Promise<ApiTokenCreateResult>>();
 const mockFetchPlugins = vi.fn();
 
 vi.mock("@tanstack/react-router", async () => {
@@ -35,6 +40,9 @@ vi.mock("../../../src/lib/api/api-tokens.js", async () => {
 		fetchApiTokens: () => mockFetchApiTokens(),
 		createApiToken: (input: CreateApiTokenInput) => mockCreateApiToken(input),
 		revokeApiToken: (id: string) => mockRevokeApiToken(id),
+		updateApiToken: (id: string, input: UpdateApiTokenInput) => mockUpdateApiToken(id, input),
+		rollApiToken: (id: string, gracePeriodSeconds: number) =>
+			mockRollApiToken(id, gracePeriodSeconds),
 	};
 });
 
@@ -88,7 +96,20 @@ beforeEach(() => {
 	mockFetchPlugins.mockResolvedValue([]);
 	mockCreateApiToken.mockResolvedValue(createdToken);
 	mockRevokeApiToken.mockResolvedValue(undefined);
+	mockUpdateApiToken.mockResolvedValue(token);
+	mockRollApiToken.mockResolvedValue({ token: "emd_rolled-secret", info: token });
 });
+
+async function chooseOption(
+	screen: Awaited<ReturnType<typeof render>>,
+	label: string,
+	option: string,
+) {
+	(screen.getByLabelText(label).element() as HTMLButtonElement).click();
+	await expect.element(screen.getByRole("option", { name: option })).toBeVisible();
+	(screen.getByRole("option", { name: option }).element() as HTMLElement).click();
+	await expect.element(screen.getByRole("option", { name: option })).not.toBeInTheDocument();
+}
 
 describe("ApiTokenSettings", () => {
 	it("shows the shared frame while tokens load", async () => {
@@ -210,5 +231,93 @@ describe("ApiTokenSettings", () => {
 
 		await expect.element(screen.getByRole("alert")).toHaveTextContent("Token is still in use");
 		await expect.element(screen.getByRole("heading", { name: "Revoke?" })).toBeInTheDocument();
+	});
+
+	it("creates a token with a custom expiry date and IP rules", async () => {
+		const screen = await renderApiTokenSettings();
+		await userEvent.click(screen.getByRole("button", { name: "Create Token" }));
+		await screen.getByRole("textbox", { name: "Token Name" }).fill("Office");
+		await userEvent.click(screen.getByRole("checkbox", { name: /Content Read/ }));
+
+		await chooseOption(screen, "Expiry", "Custom date");
+		await expect.element(screen.getByRole("button", { name: "Create Token" })).toBeDisabled();
+		await screen.getByLabelText("Expires at the end of").fill("2030-06-15");
+		await screen
+			.getByRole("textbox", { name: "Allowed IPs (optional)" })
+			.fill("203.0.113.0/24\n2001:db8::/32, 198.51.100.9");
+		await screen.getByRole("textbox", { name: "Blocked IPs (optional)" }).fill("203.0.113.66");
+		await userEvent.click(screen.getByRole("button", { name: "Create Token" }));
+
+		await vi.waitFor(() => {
+			expect(mockCreateApiToken).toHaveBeenCalledWith({
+				name: "Office",
+				scopes: ["content:read"],
+				expiresAt: new Date("2030-06-15T23:59:59").toISOString(),
+				allowedIps: ["203.0.113.0/24", "2001:db8::/32", "198.51.100.9"],
+				deniedIps: ["203.0.113.66"],
+			});
+		});
+	});
+
+	it("shows a token's IP rules and edits them without touching the expiry", async () => {
+		mockFetchApiTokens.mockResolvedValue([
+			{ ...token, allowedIps: ["203.0.113.0/24"], deniedIps: [] },
+		]);
+		const screen = await renderApiTokenSettings();
+		await expect.element(screen.getByText("203.0.113.0/24")).toBeInTheDocument();
+
+		await userEvent.click(screen.getByRole("button", { name: "Edit token CI token" }));
+		await expect.element(screen.getByRole("heading", { name: "Edit token" })).toBeInTheDocument();
+		await screen.getByRole("textbox", { name: "Allowed IPs (optional)" }).fill("198.51.100.0/24");
+		screen.getByRole("button", { name: "Save" }).element().click();
+
+		await vi.waitFor(() => {
+			expect(mockUpdateApiToken).toHaveBeenCalledWith("token-1", {
+				allowedIps: ["198.51.100.0/24"],
+				deniedIps: [],
+			});
+		});
+	});
+
+	it("removes the expiry when editing with No expiry", async () => {
+		mockFetchApiTokens.mockResolvedValue([token]);
+		const screen = await renderApiTokenSettings();
+
+		await userEvent.click(screen.getByRole("button", { name: "Edit token CI token" }));
+		await chooseOption(screen, "Expiry", "No expiry");
+		screen.getByRole("button", { name: "Save" }).element().click();
+
+		await vi.waitFor(() => {
+			expect(mockUpdateApiToken).toHaveBeenCalledWith(
+				"token-1",
+				expect.objectContaining({ expiresAt: null }),
+			);
+		});
+	});
+
+	it("rolls a token with a grace period and reveals the new secret once", async () => {
+		mockFetchApiTokens.mockResolvedValue([token]);
+		const screen = await renderApiTokenSettings();
+
+		await userEvent.click(screen.getByRole("button", { name: "Roll token CI token" }));
+		await expect.element(screen.getByRole("heading", { name: "Roll token?" })).toBeInTheDocument();
+		await chooseOption(screen, "Current secret stops working", "In 24 hours");
+		screen.getByRole("button", { name: "Roll token", exact: true }).element().click();
+
+		await vi.waitFor(() => {
+			expect(mockRollApiToken).toHaveBeenCalledWith("token-1", 86400);
+		});
+		await expect.element(screen.getByText("Token rolled: CI token")).toBeInTheDocument();
+		await userEvent.click(screen.getByRole("button", { name: "Show token" }));
+		await expect.element(screen.getByText("emd_rolled-secret")).toBeInTheDocument();
+	});
+
+	it("shows when a rolled token's previous secret stops working", async () => {
+		mockFetchApiTokens.mockResolvedValue([
+			{ ...token, previousTokenExpiresAt: "2030-01-01T12:00:00.000Z" },
+		]);
+		const screen = await renderApiTokenSettings();
+
+		await expect.element(screen.getByText("Previous secret valid until")).toBeInTheDocument();
 	});
 });

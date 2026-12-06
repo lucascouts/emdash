@@ -1,24 +1,46 @@
 /**
  * API Tokens settings page
  *
- * Allows admins to list, create, and revoke Personal Access Tokens.
+ * Allows admins to list, create, edit, roll, and revoke Personal Access Tokens.
  */
 
-import { Banner, Button, Checkbox, Input, Loader, Select, Tooltip } from "@cloudflare/kumo";
+import {
+	Banner,
+	Button,
+	Checkbox,
+	Input,
+	InputArea,
+	Loader,
+	Select,
+	Tooltip,
+} from "@cloudflare/kumo";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { Copy, Eye, EyeSlash, Key, Plus, Trash } from "@phosphor-icons/react";
+import {
+	ArrowsClockwise,
+	Copy,
+	Eye,
+	EyeSlash,
+	Key,
+	PencilSimple,
+	Plus,
+	Trash,
+} from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 
 import {
 	fetchApiTokens,
 	createApiToken,
+	updateApiToken,
+	rollApiToken,
 	revokeApiToken,
 	API_TOKEN_SCOPES,
 	type ApiTokenCreateResult,
+	type ApiTokenInfo,
 	type ApiTokenScopeValue,
+	type UpdateApiTokenInput,
 } from "../../lib/api/api-tokens.js";
 import { fetchPlugins } from "../../lib/api/plugins.js";
 import { parseTimestamp } from "../../lib/utils.js";
@@ -35,6 +57,16 @@ const EXPIRY_OPTIONS = [
 	{ value: "30d", label: msg`30 days` },
 	{ value: "90d", label: msg`90 days` },
 	{ value: "365d", label: msg`1 year` },
+	{ value: "custom", label: msg`Custom date` },
+] as const;
+
+const EDIT_EXPIRY_OPTIONS = [{ value: "keep", label: msg`Keep current expiry` }, ...EXPIRY_OPTIONS];
+
+const ROLL_GRACE_OPTIONS = [
+	{ value: "0", label: msg`Immediately` },
+	{ value: "3600", label: msg`In 1 hour` },
+	{ value: "86400", label: msg`In 24 hours` },
+	{ value: "604800", label: msg`In 7 days` },
 ] as const;
 
 export const API_TOKEN_SCOPE_VALUES: {
@@ -123,13 +155,36 @@ export const API_TOKEN_SCOPE_VALUES: {
 export const API_TOKEN_SCOPE_FORM_SCOPES: readonly ApiTokenScopeValue[] =
 	API_TOKEN_SCOPE_VALUES.map((row) => row.scope);
 
-function computeExpiryDate(option: string): string | undefined {
-	if (option === "none") return undefined;
+function computeExpiryDate(option: string, customDate = ""): string | undefined {
+	if (option === "none" || option === "keep") return undefined;
+	if (option === "custom") {
+		if (!customDate) return undefined;
+		const endOfDay = new Date(`${customDate}T23:59:59`);
+		return Number.isNaN(endOfDay.getTime()) ? undefined : endOfDay.toISOString();
+	}
 	const days = parseInt(option, 10);
 	if (Number.isNaN(days)) return undefined;
 	const date = new Date();
 	date.setDate(date.getDate() + days);
 	return date.toISOString();
+}
+
+/** Today's date in the browser's time zone, as `YYYY-MM-DD` for a date input. */
+function todayInputValue(): string {
+	const now = new Date();
+	const month = String(now.getMonth() + 1).padStart(2, "0");
+	const day = String(now.getDate()).padStart(2, "0");
+	return `${now.getFullYear()}-${month}-${day}`;
+}
+
+const IP_LIST_SEPARATOR = /[\s,]+/;
+
+/** Split a textarea of IPs/CIDRs on newlines, commas, or spaces. */
+function parseIpList(text: string): string[] {
+	return text
+		.split(IP_LIST_SEPARATOR)
+		.map((rule) => rule.trim())
+		.filter(Boolean);
 }
 
 // =============================================================================
@@ -141,6 +196,10 @@ export function ApiTokenSettings() {
 	const queryClient = useQueryClient();
 	const [showCreateForm, setShowCreateForm] = React.useState(false);
 	const [newToken, setNewToken] = React.useState<ApiTokenCreateResult | null>(null);
+	const [newTokenRolled, setNewTokenRolled] = React.useState(false);
+	const [editToken, setEditToken] = React.useState<ApiTokenInfo | null>(null);
+	const [rollToken, setRollToken] = React.useState<ApiTokenInfo | null>(null);
+	const [rollGrace, setRollGrace] = React.useState("0");
 	const [tokenVisible, setTokenVisible] = React.useState(false);
 	const [copied, setCopied] = React.useState(false);
 	const [revokeConfirmId, setRevokeConfirmId] = React.useState<string | null>(null);
@@ -162,9 +221,32 @@ export function ApiTokenSettings() {
 		mutationFn: createApiToken,
 		onSuccess: (result) => {
 			setNewToken(result);
+			setNewTokenRolled(false);
 			setShowCreateForm(false);
 			setTokenVisible(false);
 			setCopied(false);
+			void queryClient.invalidateQueries({ queryKey: ["api-tokens"] });
+		},
+	});
+
+	const updateMutation = useMutation({
+		mutationFn: ({ id, input }: { id: string; input: UpdateApiTokenInput }) =>
+			updateApiToken(id, input),
+		onSuccess: () => {
+			setEditToken(null);
+			void queryClient.invalidateQueries({ queryKey: ["api-tokens"] });
+		},
+	});
+
+	const rollMutation = useMutation({
+		mutationFn: ({ id, gracePeriodSeconds }: { id: string; gracePeriodSeconds: number }) =>
+			rollApiToken(id, gracePeriodSeconds),
+		onSuccess: (result) => {
+			setNewToken(result);
+			setNewTokenRolled(true);
+			setTokenVisible(false);
+			setCopied(false);
+			setRollToken(null);
 			void queryClient.invalidateQueries({ queryKey: ["api-tokens"] });
 		},
 	});
@@ -197,6 +279,14 @@ export function ApiTokenSettings() {
 
 	const expirySelectItems = React.useMemo(
 		() => Object.fromEntries(EXPIRY_OPTIONS.map((o) => [o.value, t(o.label)])),
+		[t],
+	);
+	const editExpirySelectItems = React.useMemo(
+		() => Object.fromEntries(EDIT_EXPIRY_OPTIONS.map((o) => [o.value, t(o.label)])),
+		[t],
+	);
+	const rollGraceSelectItems = React.useMemo(
+		() => Object.fromEntries(ROLL_GRACE_OPTIONS.map((o) => [o.value, t(o.label)])),
 		[t],
 	);
 	const tokenToRevoke = tokens?.find((token) => token.id === revokeConfirmId);
@@ -267,7 +357,9 @@ export function ApiTokenSettings() {
 									</span>
 									<div className="min-w-0 flex-1">
 										<p className="text-sm font-medium text-kumo-success">
-											{t`Token created: ${newToken.info.name}`}
+											{newTokenRolled
+												? t`Token rolled: ${newToken.info.name}`
+												: t`Token created: ${newToken.info.name}`}
 										</p>
 										<p className="mt-0.5 text-sm leading-5 text-kumo-subtle">
 											{t`Copy this token now — it won't be shown again.`}
@@ -397,10 +489,62 @@ export function ApiTokenSettings() {
 														</dd>
 													</div>
 												)}
+												{token.previousTokenExpiresAt && (
+													<div className="flex gap-1.5">
+														<dt>{t`Previous secret valid until`}</dt>
+														<dd className="tabular-nums">
+															{i18n.date(new Date(token.previousTokenExpiresAt), {
+																dateStyle: "medium",
+																timeStyle: "short",
+															})}
+														</dd>
+													</div>
+												)}
 											</div>
+											{token.allowedIps && token.allowedIps.length > 0 && (
+												<div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:gap-2">
+													<dt className="shrink-0 font-medium">{t`Allowed IPs`}</dt>
+													<dd dir="ltr" className="min-w-0 break-words font-mono text-kumo-subtle">
+														{token.allowedIps.join(", ")}
+													</dd>
+												</div>
+											)}
+											{token.deniedIps && token.deniedIps.length > 0 && (
+												<div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:gap-2">
+													<dt className="shrink-0 font-medium">{t`Blocked IPs`}</dt>
+													<dd dir="ltr" className="min-w-0 break-words font-mono text-kumo-subtle">
+														{token.deniedIps.join(", ")}
+													</dd>
+												</div>
+											)}
 										</dl>
 									</div>
-									<div className="flex shrink-0 justify-end">
+									<div className="flex shrink-0 flex-wrap justify-end gap-1">
+										<Button
+											variant="ghost"
+											size="sm"
+											icon={<PencilSimple />}
+											onClick={() => {
+												updateMutation.reset();
+												setEditToken(token);
+											}}
+											aria-label={t`Edit token ${token.name}`}
+										>
+											{t`Edit`}
+										</Button>
+										<Button
+											variant="ghost"
+											size="sm"
+											icon={<ArrowsClockwise />}
+											onClick={() => {
+												rollMutation.reset();
+												setRollGrace("0");
+												setRollToken(token);
+											}}
+											aria-label={t`Roll token ${token.name}`}
+										>
+											{t`Roll`}
+										</Button>
 										<Button
 											variant="ghost"
 											size="sm"
@@ -440,6 +584,57 @@ export function ApiTokenSettings() {
 				error={revokeMutation.error}
 				onConfirm={() => revokeConfirmId && revokeMutation.mutate(revokeConfirmId)}
 			/>
+
+			<ConfirmDialog
+				open={rollToken !== null}
+				onClose={() => {
+					setRollToken(null);
+					rollMutation.reset();
+				}}
+				title={t`Roll token?`}
+				description={
+					rollToken
+						? t`A new secret replaces the current one for ${rollToken.name}. Name, scopes, expiry, and IP rules stay the same.`
+						: ""
+				}
+				confirmLabel={t`Roll token`}
+				pendingLabel={t`Rolling...`}
+				variant="primary"
+				isPending={rollMutation.isPending}
+				error={rollMutation.error}
+				onConfirm={() =>
+					rollToken &&
+					rollMutation.mutate({ id: rollToken.id, gracePeriodSeconds: Number(rollGrace) })
+				}
+			>
+				<Select
+					label={t`Current secret stops working`}
+					value={rollGrace}
+					onValueChange={(v) => v !== null && setRollGrace(v)}
+					items={rollGraceSelectItems}
+				>
+					{ROLL_GRACE_OPTIONS.map((option) => (
+						<Select.Option key={option.value} value={option.value}>
+							{t(option.label)}
+						</Select.Option>
+					))}
+				</Select>
+			</ConfirmDialog>
+
+			{editToken && (
+				<EditTokenDialog
+					key={editToken.id}
+					token={editToken}
+					expirySelectItems={editExpirySelectItems}
+					isPending={updateMutation.isPending}
+					error={updateMutation.error}
+					onClose={() => {
+						setEditToken(null);
+						updateMutation.reset();
+					}}
+					onSubmit={(input) => updateMutation.mutate({ id: editToken.id, input })}
+				/>
+			)}
 		</SettingsFrame>
 	);
 }
@@ -453,7 +648,13 @@ interface CreateTokenFormProps {
 	isCreating: boolean;
 	error: string | null;
 	pluginScopes: Array<{ scope: string; name: string }>;
-	onSubmit: (input: { name: string; scopes: string[]; expiresAt?: string }) => void;
+	onSubmit: (input: {
+		name: string;
+		scopes: string[];
+		expiresAt?: string;
+		allowedIps?: string[];
+		deniedIps?: string[];
+	}) => void;
 }
 
 function CreateTokenForm({
@@ -467,6 +668,9 @@ function CreateTokenForm({
 	const [name, setName] = React.useState("");
 	const [selectedScopes, setSelectedScopes] = React.useState<Set<string>>(new Set());
 	const [expiry, setExpiry] = React.useState("30d");
+	const [customDate, setCustomDate] = React.useState("");
+	const [allowedIps, setAllowedIps] = React.useState("");
+	const [deniedIps, setDeniedIps] = React.useState("");
 
 	const toggleScope = (scope: string) => {
 		setSelectedScopes((prev) => {
@@ -485,11 +689,14 @@ function CreateTokenForm({
 		onSubmit({
 			name: name.trim(),
 			scopes: [...selectedScopes],
-			expiresAt: computeExpiryDate(expiry),
+			expiresAt: computeExpiryDate(expiry, customDate),
+			allowedIps: parseIpList(allowedIps),
+			deniedIps: parseIpList(deniedIps),
 		});
 	};
 
-	const isValid = name.trim().length > 0 && selectedScopes.size > 0;
+	const isValid =
+		name.trim().length > 0 && selectedScopes.size > 0 && (expiry !== "custom" || customDate !== "");
 
 	return (
 		<div className="grid gap-4">
@@ -543,18 +750,21 @@ function CreateTokenForm({
 					</div>
 				</div>
 
-				<Select
-					label={t(msg`Expiry`)}
-					value={expiry}
-					onValueChange={(v) => v !== null && setExpiry(v)}
-					items={expirySelectItems}
-				>
-					{EXPIRY_OPTIONS.map((option) => (
-						<Select.Option key={option.value} value={option.value}>
-							{t(option.label)}
-						</Select.Option>
-					))}
-				</Select>
+				<ExpiryFields
+					options={EXPIRY_OPTIONS}
+					selectItems={expirySelectItems}
+					expiry={expiry}
+					onExpiryChange={setExpiry}
+					customDate={customDate}
+					onCustomDateChange={setCustomDate}
+				/>
+
+				<IpRuleFields
+					allowedIps={allowedIps}
+					onAllowedIpsChange={setAllowedIps}
+					deniedIps={deniedIps}
+					onDeniedIpsChange={setDeniedIps}
+				/>
 
 				<div className="flex flex-wrap gap-2 pt-2">
 					<Button type="submit" disabled={!isValid || isCreating}>
@@ -563,5 +773,179 @@ function CreateTokenForm({
 				</div>
 			</form>
 		</div>
+	);
+}
+
+// =============================================================================
+// Shared token fields
+// =============================================================================
+
+interface ExpiryFieldsProps {
+	options: ReadonlyArray<{ value: string; label: MessageDescriptor }>;
+	selectItems: Record<string, string>;
+	expiry: string;
+	onExpiryChange: (value: string) => void;
+	customDate: string;
+	onCustomDateChange: (value: string) => void;
+}
+
+function ExpiryFields({
+	options,
+	selectItems,
+	expiry,
+	onExpiryChange,
+	customDate,
+	onCustomDateChange,
+}: ExpiryFieldsProps) {
+	const { t } = useLingui();
+	return (
+		<>
+			<Select
+				label={t(msg`Expiry`)}
+				value={expiry}
+				onValueChange={(v) => v !== null && onExpiryChange(v)}
+				items={selectItems}
+			>
+				{options.map((option) => (
+					<Select.Option key={option.value} value={option.value}>
+						{t(option.label)}
+					</Select.Option>
+				))}
+			</Select>
+			{expiry === "custom" && (
+				<Input
+					type="date"
+					label={t`Expires at the end of`}
+					value={customDate}
+					min={todayInputValue()}
+					onChange={(e) => onCustomDateChange(e.target.value)}
+					required
+				/>
+			)}
+		</>
+	);
+}
+
+interface IpRuleFieldsProps {
+	allowedIps: string;
+	onAllowedIpsChange: (value: string) => void;
+	deniedIps: string;
+	onDeniedIpsChange: (value: string) => void;
+}
+
+function IpRuleFields({
+	allowedIps,
+	onAllowedIpsChange,
+	deniedIps,
+	onDeniedIpsChange,
+}: IpRuleFieldsProps) {
+	const { t } = useLingui();
+	return (
+		<div className="grid gap-3">
+			<InputArea
+				dir="ltr"
+				className="w-full font-mono"
+				label={t`Allowed IPs (optional)`}
+				description={t`One IP address or CIDR range per line. When set, only these addresses can use the token.`}
+				rows={3}
+				value={allowedIps}
+				onChange={(e) => onAllowedIpsChange(e.target.value)}
+				placeholder="203.0.113.7&#10;2001:db8::/32"
+			/>
+			<InputArea
+				dir="ltr"
+				className="w-full font-mono"
+				label={t`Blocked IPs (optional)`}
+				description={t`One IP address or CIDR range per line. Blocked addresses are refused even when allowed.`}
+				rows={3}
+				value={deniedIps}
+				onChange={(e) => onDeniedIpsChange(e.target.value)}
+				placeholder="10.0.0.0/8"
+			/>
+			<p className="text-sm leading-5 text-kumo-subtle">
+				{t`With IP rules, a request is refused when the site cannot determine the client IP. On Node.js, configure trustedProxyHeaders.`}
+			</p>
+		</div>
+	);
+}
+
+// =============================================================================
+// Edit token dialog
+// =============================================================================
+
+interface EditTokenDialogProps {
+	token: ApiTokenInfo;
+	expirySelectItems: Record<string, string>;
+	isPending: boolean;
+	error: unknown;
+	onClose: () => void;
+	onSubmit: (input: UpdateApiTokenInput) => void;
+}
+
+function EditTokenDialog({
+	token,
+	expirySelectItems,
+	isPending,
+	error,
+	onClose,
+	onSubmit,
+}: EditTokenDialogProps) {
+	const { t } = useLingui();
+	const [name, setName] = React.useState(token.name);
+	const [expiry, setExpiry] = React.useState("keep");
+	const [customDate, setCustomDate] = React.useState("");
+	const [allowedIps, setAllowedIps] = React.useState((token.allowedIps ?? []).join("\n"));
+	const [deniedIps, setDeniedIps] = React.useState((token.deniedIps ?? []).join("\n"));
+
+	const isValid = name.trim().length > 0 && (expiry !== "custom" || customDate !== "");
+
+	const submit = () => {
+		const input: UpdateApiTokenInput = {
+			allowedIps: parseIpList(allowedIps),
+			deniedIps: parseIpList(deniedIps),
+		};
+		if (name.trim() !== token.name) input.name = name.trim();
+		if (expiry === "none") input.expiresAt = null;
+		else if (expiry !== "keep") input.expiresAt = computeExpiryDate(expiry, customDate);
+		onSubmit(input);
+	};
+
+	return (
+		<ConfirmDialog
+			open
+			onClose={onClose}
+			title={t`Edit token`}
+			description={token.name}
+			confirmLabel={t`Save`}
+			pendingLabel={t`Saving...`}
+			variant="primary"
+			confirmDisabled={!isValid}
+			isPending={isPending}
+			error={error}
+			onConfirm={submit}
+		>
+			<div className="grid gap-4">
+				<Input
+					label={t(msg`Token Name`)}
+					value={name}
+					onChange={(e) => setName(e.target.value)}
+					required
+				/>
+				<ExpiryFields
+					options={EDIT_EXPIRY_OPTIONS}
+					selectItems={expirySelectItems}
+					expiry={expiry}
+					onExpiryChange={setExpiry}
+					customDate={customDate}
+					onCustomDateChange={setCustomDate}
+				/>
+				<IpRuleFields
+					allowedIps={allowedIps}
+					onAllowedIpsChange={setAllowedIps}
+					deniedIps={deniedIps}
+					onDeniedIpsChange={setDeniedIps}
+				/>
+			</div>
+		</ConfirmDialog>
 	);
 }

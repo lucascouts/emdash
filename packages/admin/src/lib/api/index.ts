@@ -341,10 +341,13 @@ export {
 	type ApiTokenInfo,
 	type ApiTokenCreateResult,
 	type CreateApiTokenInput,
+	type UpdateApiTokenInput,
 	type ApiTokenScopeValue,
 	API_TOKEN_SCOPES,
 	fetchApiTokens,
 	createApiToken,
+	updateApiToken,
+	rollApiToken,
 	revokeApiToken,
 } from "./api-tokens.js";
 

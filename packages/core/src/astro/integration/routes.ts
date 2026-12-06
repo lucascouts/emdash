@@ -885,6 +885,11 @@ export function injectCoreRoutes(
 		entrypoint: resolveRoute("api/admin/api-tokens/[id].ts"),
 	});
 
+	injectRoute({
+		pattern: "/_emdash/api/admin/api-tokens/[id]/roll",
+		entrypoint: resolveRoute("api/admin/api-tokens/[id]/roll.ts"),
+	});
+
 	// OAuth client admin routes
 	injectRoute({
 		pattern: "/_emdash/api/admin/oauth-clients",

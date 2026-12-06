@@ -11,6 +11,8 @@ import {
 	handleApiTokenCreate,
 	handleApiTokenList,
 	handleApiTokenRevoke,
+	handleApiTokenRoll,
+	handleApiTokenUpdate,
 	resolveApiToken,
 	resolveOAuthToken,
 } from "../../../src/api/handlers/api-tokens.js";
@@ -242,6 +244,191 @@ describe("resolveApiToken", () => {
 		const resolved = await resolveApiToken(db, rawToken);
 		expect(resolved).not.toBeNull();
 		expect(resolved!.scopes).toEqual(["admin"]);
+	});
+});
+
+describe("API token IP rules", () => {
+	it("stores normalized IP lists and returns them in the token info", async () => {
+		const created = await handleApiTokenCreate(db, "user_1", {
+			name: "Office",
+			scopes: ["content:read"],
+			allowedIps: [" 203.0.113.0/24 ", "203.0.113.0/24", "2001:db8::/32"],
+			deniedIps: [],
+		});
+
+		expect(created.data!.info.allowedIps).toEqual(["203.0.113.0/24", "2001:db8::/32"]);
+		expect(created.data!.info.deniedIps).toEqual([]);
+
+		const list = await handleApiTokenList(db, "user_1");
+		expect(list.data!.items[0]!.allowedIps).toEqual(["203.0.113.0/24", "2001:db8::/32"]);
+	});
+
+	it("refuses a client outside the allow list or inside the deny list", async () => {
+		const created = await handleApiTokenCreate(db, "user_1", {
+			name: "Office",
+			scopes: ["content:read"],
+			allowedIps: ["203.0.113.0/24"],
+			deniedIps: ["203.0.113.66"],
+		});
+		const raw = created.data!.token;
+
+		expect(await resolveApiToken(db, raw, { clientIp: "203.0.113.10" })).not.toBeNull();
+		expect(await resolveApiToken(db, raw, { clientIp: "198.51.100.1" })).toBeNull();
+		expect(await resolveApiToken(db, raw, { clientIp: "203.0.113.66" })).toBeNull();
+	});
+
+	it("refuses a token with IP rules when the client IP is unknown", async () => {
+		const created = await handleApiTokenCreate(db, "user_1", {
+			name: "Office",
+			scopes: ["content:read"],
+			deniedIps: ["10.0.0.0/8"],
+		});
+
+		expect(await resolveApiToken(db, created.data!.token)).toBeNull();
+		expect(await resolveApiToken(db, created.data!.token, { clientIp: null })).toBeNull();
+	});
+});
+
+describe("handleApiTokenUpdate", () => {
+	it("changes name, expiry, and IP rules, and leaves omitted fields alone", async () => {
+		const created = await handleApiTokenCreate(db, "user_1", {
+			name: "CI",
+			scopes: ["content:read"],
+			expiresAt: new Date(Date.now() + 86400000).toISOString(),
+			allowedIps: ["203.0.113.0/24"],
+		});
+		const id = created.data!.info.id;
+
+		const renamed = await handleApiTokenUpdate(db, id, "user_1", { name: "CI runner" });
+		expect(renamed.data!.name).toBe("CI runner");
+		expect(renamed.data!.expiresAt).toBe(created.data!.info.expiresAt);
+		expect(renamed.data!.allowedIps).toEqual(["203.0.113.0/24"]);
+
+		const cleared = await handleApiTokenUpdate(db, id, "user_1", {
+			expiresAt: null,
+			allowedIps: [],
+			deniedIps: ["198.51.100.0/24"],
+		});
+		expect(cleared.data!.expiresAt).toBeNull();
+		expect(cleared.data!.allowedIps).toEqual([]);
+		expect(cleared.data!.deniedIps).toEqual(["198.51.100.0/24"]);
+
+		const raw = created.data!.token;
+		expect(await resolveApiToken(db, raw, { clientIp: "192.0.2.1" })).not.toBeNull();
+		expect(await resolveApiToken(db, raw, { clientIp: "198.51.100.7" })).toBeNull();
+	});
+
+	it("cannot update another user's token", async () => {
+		await db
+			.insertInto("users")
+			.values({ id: "user_2", email: "other@test.com", name: "Other", role: 50, email_verified: 1 })
+			.execute();
+		const created = await handleApiTokenCreate(db, "user_2", {
+			name: "Theirs",
+			scopes: ["content:read"],
+		});
+
+		const result = await handleApiTokenUpdate(db, created.data!.info.id, "user_1", {
+			name: "Mine now",
+		});
+		expect(result.success).toBe(false);
+		expect(result.error?.code).toBe("NOT_FOUND");
+
+		const theirs = await handleApiTokenList(db, "user_2");
+		expect(theirs.data!.items[0]!.name).toBe("Theirs");
+	});
+});
+
+describe("handleApiTokenRoll", () => {
+	it("issues a new secret for the same token and keeps its settings", async () => {
+		const created = await handleApiTokenCreate(db, "user_1", {
+			name: "Deploy",
+			scopes: ["content:read", "media:write"],
+			allowedIps: ["203.0.113.0/24"],
+		});
+		const id = created.data!.info.id;
+
+		const rolled = await handleApiTokenRoll(db, id, "user_1", { gracePeriodSeconds: 0 });
+		expect(rolled.success).toBe(true);
+		expect(rolled.data!.token).not.toBe(created.data!.token);
+		expect(rolled.data!.info.id).toBe(id);
+		expect(rolled.data!.info.scopes).toEqual(["content:read", "media:write"]);
+		expect(rolled.data!.info.allowedIps).toEqual(["203.0.113.0/24"]);
+		expect(rolled.data!.info.previousTokenExpiresAt).toBeNull();
+
+		const clientIp = "203.0.113.5";
+		expect(await resolveApiToken(db, created.data!.token, { clientIp })).toBeNull();
+		const resolved = await resolveApiToken(db, rolled.data!.token, { clientIp });
+		expect(resolved?.tokenId).toBe(id);
+	});
+
+	it("keeps the old secret working until the grace period ends", async () => {
+		const created = await handleApiTokenCreate(db, "user_1", {
+			name: "Deploy",
+			scopes: ["content:read"],
+		});
+		const id = created.data!.info.id;
+
+		const rolled = await handleApiTokenRoll(db, id, "user_1", { gracePeriodSeconds: 3600 });
+		expect(rolled.data!.info.previousTokenExpiresAt).not.toBeNull();
+
+		const old = await resolveApiToken(db, created.data!.token);
+		expect(old?.tokenId).toBe(id);
+		expect(await resolveApiToken(db, rolled.data!.token)).not.toBeNull();
+
+		await db
+			.updateTable("_emdash_api_tokens")
+			.set({ previous_token_expires_at: new Date(Date.now() - 1000).toISOString() })
+			.where("id", "=", id)
+			.execute();
+
+		expect(await resolveApiToken(db, created.data!.token)).toBeNull();
+		expect(await resolveApiToken(db, rolled.data!.token)).not.toBeNull();
+		const list = await handleApiTokenList(db, "user_1");
+		expect(list.data!.items[0]!.previousTokenExpiresAt).toBeNull();
+	});
+
+	it("applies IP rules and expiry to a secret in its grace period", async () => {
+		const created = await handleApiTokenCreate(db, "user_1", {
+			name: "Deploy",
+			scopes: ["content:read"],
+			allowedIps: ["203.0.113.0/24"],
+		});
+		await handleApiTokenRoll(db, created.data!.info.id, "user_1", { gracePeriodSeconds: 3600 });
+
+		expect(await resolveApiToken(db, created.data!.token, { clientIp: "198.51.100.1" })).toBeNull();
+	});
+
+	it("ends an earlier grace period when the token is rolled again", async () => {
+		const created = await handleApiTokenCreate(db, "user_1", {
+			name: "Deploy",
+			scopes: ["content:read"],
+		});
+		const id = created.data!.info.id;
+
+		const first = await handleApiTokenRoll(db, id, "user_1", { gracePeriodSeconds: 3600 });
+		const second = await handleApiTokenRoll(db, id, "user_1", { gracePeriodSeconds: 3600 });
+
+		expect(await resolveApiToken(db, created.data!.token)).toBeNull();
+		expect(await resolveApiToken(db, first.data!.token)).not.toBeNull();
+		expect(await resolveApiToken(db, second.data!.token)).not.toBeNull();
+	});
+
+	it("cannot roll another user's token", async () => {
+		await db
+			.insertInto("users")
+			.values({ id: "user_2", email: "other@test.com", name: "Other", role: 50, email_verified: 1 })
+			.execute();
+		const created = await handleApiTokenCreate(db, "user_2", {
+			name: "Theirs",
+			scopes: ["content:read"],
+		});
+
+		const result = await handleApiTokenRoll(db, created.data!.info.id, "user_1", {
+			gracePeriodSeconds: 0,
+		});
+		expect(result.error?.code).toBe("NOT_FOUND");
+		expect(await resolveApiToken(db, created.data!.token)).not.toBeNull();
 	});
 });
 
