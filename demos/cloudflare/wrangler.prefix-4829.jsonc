@@ -1,0 +1,18 @@
+// Local-only variant for the route prefix prototype: D1, R2 and the co-editing
+// Durable Object run in Miniflare. AI Search, Worker Loader, custom routes and
+// cron triggers are omitted because they need a Cloudflare account.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "emdash-demo-prefix-4829",
+	"main": "./src/worker.ts",
+	"compatibility_date": "2026-01-14",
+	"compatibility_flags": ["nodejs_compat", "disable_nodejs_process_v2"],
+	"d1_databases": [{ "binding": "DB", "database_name": "emdash_db_4829" }],
+	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "emdash-media-4829" }],
+	"durable_objects": {
+		"bindings": [{ "name": "EMDASH_ROOMS", "class_name": "EmDashRoom" }],
+	},
+	"exports": {
+		"EmDashRoom": { "type": "durable-object", "storage": "sqlite" },
+	},
+}

@@ -16,6 +16,7 @@ import { apiPath } from "../../utils/api-path.js";
 import { isMissingTableError } from "../../utils/db-errors.js";
 import { entryEditAccess } from "../authorize.js";
 import { ErrorCode } from "../errors.js";
+import { getRoutePrefix } from "../public-url.js";
 import { encodeRev } from "../rev.js";
 import type { RoomJoinBody } from "../schemas/rooms.js";
 import type { ApiResult } from "../types.js";
@@ -69,7 +70,7 @@ const roomBusy = () =>
 
 /** The join route's own path, where the client opens its socket. */
 function roomUrl(basePath: string, collection: string, entryId: string): string {
-	return `${basePath}${String(apiPath`/_emdash/api/content/${collection}/${entryId}/room`)}`;
+	return `${basePath}${getRoutePrefix()}${String(apiPath`/api/content/${collection}/${entryId}/room`)}`;
 }
 
 function findEntry(

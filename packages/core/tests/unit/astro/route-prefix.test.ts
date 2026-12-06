@@ -6,6 +6,7 @@ import {
 	normalizeRoutePrefix,
 } from "../../../src/astro/integration/route-prefix.js";
 import { buildRenderMediaUrl } from "../../../src/media/url.js";
+import { roomIdFromPath } from "../../../src/rooms/types.js";
 
 afterEach(() => {
 	vi.unstubAllEnvs();
@@ -89,5 +90,21 @@ describe("buildRenderMediaUrl() with a route prefix", () => {
 		expect(buildRenderMediaUrl(undefined, { url: "https://cdn.example.com/a.jpg" })).toBe(
 			"https://cdn.example.com/a.jpg",
 		);
+	});
+});
+
+describe("roomIdFromPath() with a route prefix", () => {
+	it("finds the room under Astro's base and the configured prefix", () => {
+		vi.stubEnv("BASE_URL", "/blog/");
+		vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", "/cms");
+		expect(roomIdFromPath("/blog/cms/api/content/posts/01ABC/room")).toBe(
+			roomIdFromPath("/_emdash/api/content/posts/01ABC/room"),
+		);
+		expect(roomIdFromPath("/blog/cms/api/content/posts/01ABC/room")).not.toBeNull();
+	});
+
+	it("ignores a path that only shares the prefix's leading characters", () => {
+		vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", "/cms");
+		expect(roomIdFromPath("/cmsx/api/content/posts/01ABC/room")).toBeNull();
 	});
 });

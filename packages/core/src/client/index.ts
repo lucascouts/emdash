@@ -75,6 +75,12 @@ function withLocale(path: ApiPath, locale: string | undefined): ApiPath {
 export interface EmDashClientOptions {
 	/** Base URL of the EmDash instance */
 	baseUrl: string;
+	/**
+	 * URL of the REST API root. Defaults to `${baseUrl}/_emdash/api`. Set it
+	 * for a site with an Astro `base` or a custom `routePrefix`; the
+	 * `.well-known/auth` discovery document reports it as `instance.api_base`.
+	 */
+	apiBase?: string;
 	/** API token (ec_pat_...) or OAuth token (ec_oat_...) */
 	token?: string;
 	/** OAuth refresh token for auto-refresh on 401 */
@@ -580,8 +586,19 @@ export class EmDashClientError extends Error {
 // Client
 // ---------------------------------------------------------------------------
 
+/**
+ * Absolute REST API root. A relative `apiBase` resolves against the site
+ * origin, so the discovery document's `/blog/cms/api` works as is.
+ */
+export function resolveApiBase(baseUrl: string, apiBase?: string): string {
+	const root = baseUrl.replace(TRAILING_SLASH_PATTERN, "");
+	if (!apiBase) return `${root}/_emdash/api`;
+	return new URL(apiBase, `${root}/`).toString().replace(TRAILING_SLASH_PATTERN, "");
+}
+
 export class EmDashClient {
 	private readonly baseUrl: string;
+	private readonly apiBase: string;
 	private readonly transport: { fetch: (request: Request) => Promise<Response> };
 
 	/** Cached field schemas per collection for PT conversion */
@@ -589,6 +606,7 @@ export class EmDashClient {
 
 	constructor(options: EmDashClientOptions) {
 		this.baseUrl = options.baseUrl.replace(TRAILING_SLASH_PATTERN, "");
+		this.apiBase = resolveApiBase(this.baseUrl, options.apiBase);
 
 		// Build interceptor chain
 		const interceptors: Interceptor[] = [csrfInterceptor()];
@@ -596,7 +614,7 @@ export class EmDashClient {
 		if (options.token) {
 			interceptors.push(tokenInterceptor(options.token));
 		} else if (options.devBypass) {
-			interceptors.push(devBypassInterceptor(this.baseUrl));
+			interceptors.push(devBypassInterceptor(this.baseUrl, this.apiBase));
 		}
 
 		// Auto-refresh expired OAuth tokens
@@ -604,7 +622,7 @@ export class EmDashClient {
 			interceptors.push(
 				refreshInterceptor({
 					refreshToken: options.refreshToken,
-					tokenEndpoint: `${this.baseUrl}/_emdash/api/oauth/token/refresh`,
+					tokenEndpoint: `${this.apiBase}/oauth/token/refresh`,
 					onTokenRefreshed: options.onTokenRefresh
 						? (accessToken, _refreshToken, expiresAt) => {
 								const expiresIn = Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000);
@@ -1207,7 +1225,7 @@ export class EmDashClient {
 		if (options?.alt) formData.append("alt", options.alt);
 		if (options?.caption) formData.append("caption", options.caption);
 
-		const url = `${this.baseUrl}/_emdash/api/media`;
+		const url = `${this.apiBase}/media`;
 		const request = new Request(url, {
 			method: "POST",
 			body: formData,
@@ -1639,7 +1657,7 @@ export class EmDashClient {
 			headers?: Record<string, string>;
 		},
 	): Promise<Response> {
-		const url = `${this.baseUrl}/_emdash/api${String(path)}`;
+		const url = `${this.apiBase}${String(path)}`;
 		const request = new Request(url, {
 			method,
 			headers: { Accept: "application/json", ...init.headers },

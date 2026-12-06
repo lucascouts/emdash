@@ -13,6 +13,7 @@ import { z } from "zod";
 import { apiError, handleError, unwrapResult } from "#api/error.js";
 import { handleDeviceCodeRequest } from "#api/handlers/device-flow.js";
 import { isParseError, parseBody } from "#api/parse.js";
+import { emdashPath } from "#api/public-url.js";
 import { getSiteOrigin } from "#api/site-origin.js";
 import { checkRateLimit, getClientNetwork, rateLimitResponse } from "#auth/rate-limit.js";
 import { getTrustedProxyHeaders } from "#auth/trusted-proxy.js";
@@ -44,7 +45,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
 
 		// Build the verification URI — device page lives inside the admin SPA
 		const verificationUri = new URL(
-			"/_emdash/admin/device",
+			emdashPath("/_emdash/admin/device"),
 			getSiteOrigin(url, emdash?.config),
 		).toString();
 

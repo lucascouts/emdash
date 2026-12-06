@@ -23,7 +23,7 @@ import {
 	resolveCustomHeaders,
 	runCloudflaredLogin,
 } from "../../client/cf-access.js";
-import { connectionArgs, resolveBaseUrl } from "../client-factory.js";
+import { connectionArgs, resolveBaseUrl, resolveCliApiBase } from "../client-factory.js";
 import {
 	getCredentials,
 	removeCredentials,
@@ -37,8 +37,10 @@ import { configureOutputMode, escapeForTerminal } from "../output.js";
 // Types for discovery + device flow responses
 // ---------------------------------------------------------------------------
 
+const TRAILING_SLASHES = /\/+$/;
+
 interface DiscoveryResponse {
-	instance?: { name?: string };
+	instance?: { name?: string; api_base?: string };
 	auth?: {
 		mode?: string;
 		methods?: {
@@ -238,8 +240,17 @@ export const loginCommand = defineCommand({
 		try {
 			// Step 1: Fetch auth discovery.
 			// Use redirect: "manual" to detect Cloudflare Access.
-			const discoveryUrl = new URL("/_emdash/.well-known/auth", baseUrl);
+			const root = `${baseUrl.replace(TRAILING_SLASHES, "")}/`;
+			let discoveryUrl = new URL("_emdash/.well-known/auth", root);
 			let res = await headerFetch(discoveryUrl, { redirect: "manual" });
+			if (res.status === 404) {
+				const prefixedUrl = new URL(".well-known/auth", root);
+				const prefixedRes = await headerFetch(prefixedUrl, { redirect: "manual" });
+				if (prefixedRes.status !== 404) {
+					discoveryUrl = prefixedUrl;
+					res = prefixedRes;
+				}
+			}
 
 			// Handle Cloudflare Access
 			if (isAccessRedirect(res)) {
@@ -269,7 +280,7 @@ export const loginCommand = defineCommand({
 					const isLocal = baseUrl.includes("localhost") || baseUrl.includes("127.0.0.1");
 					if (isLocal) {
 						consola.info("Auth discovery not available. Trying dev bypass...");
-						const bypassRes = await fetch(new URL("/_emdash/api/auth/dev-bypass", baseUrl), {
+						const bypassRes = await fetch(`${resolveCliApiBase(baseUrl)}/auth/dev-bypass`, {
 							redirect: "manual",
 						});
 						if (bypassRes.status === 302 || bypassRes.ok) {
@@ -291,6 +302,7 @@ export const loginCommand = defineCommand({
 			}
 
 			const discovery = (await res.json()) as DiscoveryResponse;
+			const apiBase = resolveCliApiBase(baseUrl, discovery.instance?.api_base);
 			consola.success(
 				`Connected to ${escapeForTerminal(String(discovery.instance?.name || "EmDash"))}`,
 			);
@@ -366,7 +378,7 @@ export const loginCommand = defineCommand({
 			let userEmail = "unknown";
 			let userRole = "unknown";
 			try {
-				const meRes = await headerFetch(new URL("/_emdash/api/auth/me", baseUrl), {
+				const meRes = await headerFetch(`${apiBase}/auth/me`, {
 					headers: { Authorization: `Bearer ${tokenResult.access_token}` },
 				});
 				if (meRes.ok) {
@@ -396,6 +408,7 @@ export const loginCommand = defineCommand({
 				accessToken: tokenResult.access_token,
 				refreshToken: tokenResult.refresh_token,
 				expiresAt,
+				apiBase,
 				...(hasCustomHeaders ? { customHeaders } : {}),
 				user: { email: userEmail, role: userRole },
 			});
@@ -436,7 +449,7 @@ export const logoutCommand = defineCommand({
 		// Revoke tokens server-side (best-effort)
 		try {
 			// Revoke the refresh token (which also revokes associated access tokens)
-			await headerFetch(new URL("/_emdash/api/oauth/token/revoke", baseUrl), {
+			await headerFetch(`${resolveCliApiBase(baseUrl, cred.apiBase)}/oauth/token/revoke`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ token: cred.refreshToken }),
@@ -465,6 +478,7 @@ export const whoamiCommand = defineCommand({
 		let token = args.token || process.env["EMDASH_TOKEN"];
 		let authMethod = token ? "token" : "none";
 		const cred = token ? null : getCredentials(baseUrl);
+		const apiBase = resolveCliApiBase(baseUrl, cred?.apiBase);
 		const headerFetch = createHeaderAwareFetch({
 			...cred?.customHeaders,
 			...resolveCustomHeaders(),
@@ -479,17 +493,14 @@ export const whoamiCommand = defineCommand({
 				if (new Date(cred.expiresAt) < new Date()) {
 					// Try to refresh
 					try {
-						const refreshRes = await headerFetch(
-							new URL("/_emdash/api/oauth/token/refresh", baseUrl),
-							{
-								method: "POST",
-								headers: { "Content-Type": "application/json" },
-								body: JSON.stringify({
-									refresh_token: cred.refreshToken,
-									grant_type: "refresh_token",
-								}),
-							},
-						);
+						const refreshRes = await headerFetch(`${apiBase}/oauth/token/refresh`, {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({
+								refresh_token: cred.refreshToken,
+								grant_type: "refresh_token",
+							}),
+						});
 						if (refreshRes.ok) {
 							const json = (await refreshRes.json()) as Record<string, unknown>;
 							// Token endpoint wraps response in { data: ... } via apiSuccess.
@@ -530,10 +541,10 @@ export const whoamiCommand = defineCommand({
 
 		try {
 			const meRes = token
-				? await headerFetch(new URL("/_emdash/api/auth/me", baseUrl), {
+				? await headerFetch(`${apiBase}/auth/me`, {
 						headers: { Authorization: `Bearer ${token}` },
 					})
-				: await headerFetch(new URL("/_emdash/api/auth/dev-bypass", baseUrl), {
+				: await headerFetch(`${apiBase}/auth/dev-bypass`, {
 						redirect: "manual",
 					});
 

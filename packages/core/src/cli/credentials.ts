@@ -21,6 +21,8 @@ export interface StoredCredential {
 	refreshToken: string;
 	expiresAt: string;
 	url?: string; // For local dev: the localhost URL
+	/** REST API root reported by the instance's discovery document */
+	apiBase?: string;
 	/** Custom headers to send with every request (e.g. CF Access service token) */
 	customHeaders?: Record<string, string>;
 	user?: {

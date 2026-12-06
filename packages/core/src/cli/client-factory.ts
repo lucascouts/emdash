@@ -1,5 +1,5 @@
 import { customHeadersInterceptor, resolveCustomHeaders } from "../client/cf-access.js";
-import { EmDashClient } from "../client/index.js";
+import { EmDashClient, resolveApiBase } from "../client/index.js";
 import type { Interceptor } from "../client/transport.js";
 import { getCredentials, saveCredentials } from "./credentials.js";
 
@@ -40,6 +40,14 @@ export function resolveBaseUrl(args: ClientArgs): string {
 }
 
 /**
+ * REST API root for `baseUrl`: the one `emdash login` stored, then
+ * `EMDASH_API_BASE`, then `${baseUrl}/_emdash/api`.
+ */
+export function resolveCliApiBase(baseUrl: string, storedApiBase?: string): string {
+	return resolveApiBase(baseUrl, storedApiBase || process.env["EMDASH_API_BASE"] || undefined);
+}
+
+/**
  * Create an EmDashClient from CLI args, env vars, and stored credentials.
  *
  * Auth resolution order:
@@ -74,6 +82,7 @@ export function createClientFromArgs(args: ClientArgs): EmDashClient {
 	if (cred) {
 		return new EmDashClient({
 			baseUrl,
+			apiBase: resolveCliApiBase(baseUrl, cred.apiBase),
 			token: cred.accessToken,
 			refreshToken: cred.refreshToken,
 			onTokenRefresh: (newAccessToken, expiresIn) => {
@@ -89,6 +98,7 @@ export function createClientFromArgs(args: ClientArgs): EmDashClient {
 
 	return new EmDashClient({
 		baseUrl,
+		apiBase: resolveCliApiBase(baseUrl),
 		token,
 		devBypass: !token && isLocal,
 		interceptors: extraInterceptors,

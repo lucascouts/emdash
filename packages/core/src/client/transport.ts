@@ -126,17 +126,22 @@ export function tokenInterceptor(token: string): Interceptor {
 	};
 }
 
+const TRAILING_SLASHES = /\/+$/;
+
 /**
  * Dev bypass interceptor. Calls the dev-bypass endpoint on first request
  * to establish a session, then forwards the session cookie on subsequent
  * requests.
  */
-export function devBypassInterceptor(baseUrl: string): Interceptor {
+export function devBypassInterceptor(
+	baseUrl: string,
+	apiBase = `${baseUrl.replace(TRAILING_SLASHES, "")}/_emdash/api`,
+): Interceptor {
 	let sessionCookie: string | null = null;
 	let initializing: Promise<Response | null> | null = null;
 
 	async function init(): Promise<Response | null> {
-		const bypassUrl = new URL("/_emdash/api/auth/dev-bypass", baseUrl);
+		const bypassUrl = new URL(`${apiBase}/auth/dev-bypass`);
 		const res = await globalThis.fetch(bypassUrl, { redirect: "manual" });
 
 		if (res.status === 409) {

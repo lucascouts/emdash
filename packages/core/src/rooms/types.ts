@@ -10,6 +10,7 @@ import type {
 } from "@emdash-cms/internal-utils/co-editing-types";
 
 import type { ContentWrite } from "../api/content-save.js";
+import { stripBasePath } from "../api/public-url.js";
 import type { FieldType, FieldValidation } from "../schema/types.js";
 
 export { CLOSE_CODES } from "@emdash-cms/internal-utils/co-editing-types";
@@ -30,10 +31,10 @@ const ROOM_PATH = /\/_emdash\/api\/content\/([^/]+)\/([^/]+)\/room$/;
 
 /**
  * The room ID a room upgrade path is for, `/_emdash/api/content/{collection}/{id}/room` under any
- * base path, or null when it isn't one.
+ * base path and the configured route prefix, or null when it isn't one.
  */
 export function roomIdFromPath(pathname: string): string | null {
-	const match = ROOM_PATH.exec(pathname);
+	const match = ROOM_PATH.exec(stripBasePath(pathname));
 	if (!match) return null;
 	try {
 		return roomId({
