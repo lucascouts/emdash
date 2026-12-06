@@ -95,5 +95,6 @@ function writeCookie(state: CookieState): void {
 
 /** A cookie is readable only on pages under its path. */
 function adminBase(): string {
-	return EMDASH_BASE;
+	const { pathname } = location;
+	return pathname === EMDASH_BASE || pathname.startsWith(`${EMDASH_BASE}/`) ? EMDASH_BASE : "/";
 }
