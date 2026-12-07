@@ -52,6 +52,36 @@ The first time you access the admin panel, the Setup Wizard guides you through c
 	verifying it. Configure an email provider before using invites or magic-link login.
 </Aside>
 
+### Protect setup on a public deployment
+
+Until setup is complete, the first person to finish the wizard, or the first sign-in through a login provider, becomes the site's Admin. When a new site is reachable on the internet before you open it, set a setup token so only you can run setup:
+
+<Steps>
+
+1. Generate a random value of at least 32 characters and store it as a secret. On Cloudflare:
+
+   ```bash
+   openssl rand -base64 32 | pnpm wrangler secret put EMDASH_SETUP_TOKEN
+   ```
+
+   On Node.js, set `EMDASH_SETUP_TOKEN` in the process environment.
+
+2. Deploy, then open the setup wizard with the token in the link:
+
+   ```text
+   https://example.com/_emdash/admin/setup?setup_token=<your-token>
+   ```
+
+   EmDash stores the token in a cookie for one hour and removes it from the address bar.
+
+3. Finish the wizard. Once an Admin exists, the token is no longer checked, and you can delete the secret with `pnpm wrangler secret delete EMDASH_SETUP_TOKEN`.
+
+</Steps>
+
+While the token is set and setup is not complete, every EmDash route answers `403` without it, except the setup status, health check, media files and `/.well-known/auth`. Scripts that call the setup API send the token in the `X-EmDash-Setup-Token` header. Public pages of the site are not affected.
+
+A token shorter than 32 characters is treated as a configuration error: setup answers `503` and stays closed until you replace it. After 10 wrong tokens from the same network within 15 minutes, setup answers `429` to that network, even for the right token, for the rest of that 15-minute window.
+
 ## Log in with a passkey
 
 After setup, returning to the admin panel triggers passkey authentication:

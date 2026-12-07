@@ -23,12 +23,16 @@ import {
 	markSetupComplete,
 } from "../../api/setup-state.js";
 import { getAuthMode } from "../../auth/mode.js";
+import { enforceSetupToken } from "./setup-token-gate.js";
 
 export const onRequest = defineMiddleware(async (context, next) => {
 	const pathname = stripBasePath(context.url.pathname);
 	if (isSetupKnownComplete() && isSetupOnlyRoute(pathname)) {
 		return apiError("NOT_FOUND", "Not found", 404);
 	}
+
+	const setupTokenResponse = await enforceSetupToken(context, pathname);
+	if (setupTokenResponse) return setupTokenResponse;
 
 	// Only check setup on admin routes (but not the setup page itself)
 	const isAdminRoute = pathname.startsWith("/_emdash/admin");

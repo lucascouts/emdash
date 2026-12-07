@@ -60,9 +60,7 @@ export async function checkRateLimit(
 		return { allowed: true, count: 0, limit: maxRequests };
 	}
 
-	const windowStart = new Date(
-		Math.floor(Date.now() / (windowSeconds * 1000)) * windowSeconds * 1000,
-	).toISOString();
+	const windowStart = rateLimitWindowStart(windowSeconds);
 	const key = `${subject}:${endpoint}`;
 
 	// Atomic upsert: insert or increment, return current count
@@ -92,6 +90,32 @@ export async function checkRateLimit(
 		count,
 		limit: maxRequests,
 	};
+}
+
+/**
+ * Read the current count for a subject + endpoint without incrementing it.
+ * Returns 0 when `subject` is null, like `checkRateLimit` allows it.
+ */
+export async function peekRateLimit(
+	db: Kysely<Database>,
+	subject: string | null,
+	endpoint: string,
+	windowSeconds: number,
+): Promise<number> {
+	if (!subject) return 0;
+	const row = await db
+		.selectFrom("_emdash_rate_limits")
+		.select("count")
+		.where("key", "=", `${subject}:${endpoint}`)
+		.where("window", "=", rateLimitWindowStart(windowSeconds))
+		.executeTakeFirst();
+	return row?.count ?? 0;
+}
+
+function rateLimitWindowStart(windowSeconds: number): string {
+	return new Date(
+		Math.floor(Date.now() / (windowSeconds * 1000)) * windowSeconds * 1000,
+	).toISOString();
 }
 
 /**

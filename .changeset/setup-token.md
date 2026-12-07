@@ -1,0 +1,5 @@
+---
+"emdash": minor
+---
+
+Adds an optional setup token so a public deployment can't be claimed by the first visitor. When the `EMDASH_SETUP_TOKEN` environment variable (or Worker secret) is set and setup is not complete, EmDash routes answer `403` unless the request carries the token: open the wizard once with `?setup_token=<token>` (EmDash moves it into a one-hour, HTTP-only cookie and removes it from the URL), or send the `X-EmDash-Setup-Token` header from scripts. This also covers the first sign-in through OAuth or AT Protocol, which otherwise becomes Admin during setup. The setup status, health check, media files and `/.well-known/auth` stay open, and public pages are unaffected. Once an Admin exists the token is no longer checked. Sites without the variable behave as before. The token must be at least 32 characters; a shorter one keeps setup closed (`503`). After 10 wrong tokens from one network within 15 minutes, setup answers `429` to that network for the rest of that 15-minute window.
