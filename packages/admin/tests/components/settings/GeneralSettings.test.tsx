@@ -144,6 +144,27 @@ beforeEach(() => {
 	});
 });
 
+async function chooseSelectOption(
+	screen: Awaited<ReturnType<typeof renderGeneralSettings>>,
+	label: string,
+	option: string | RegExp,
+) {
+	(screen.getByLabelText(label, { exact: true }).element() as HTMLElement).click();
+	await expect.element(screen.getByRole("option", { name: option })).toBeVisible();
+	(screen.getByRole("option", { name: option }).element() as HTMLElement).click();
+	await expect.element(screen.getByRole("option", { name: option })).not.toBeInTheDocument();
+}
+
+async function searchTimezone(
+	screen: Awaited<ReturnType<typeof renderGeneralSettings>>,
+	query: string,
+) {
+	const trigger = screen.getByRole("combobox", { name: "Timezone", exact: true });
+	await expect.element(trigger).toBeInTheDocument();
+	(trigger.element() as HTMLElement).click();
+	await screen.getByPlaceholder("Search by city or offset…").fill(query);
+}
+
 describe("GeneralSettings", () => {
 	it("shows the shared frame and a disabled save button while settings load", async () => {
 		mockFetchSettings.mockReturnValue(new Promise(() => undefined));
@@ -232,12 +253,23 @@ describe("GeneralSettings", () => {
 		for (const button of dirtyButtons) await expect.element(button).toBeEnabled();
 	});
 
-	it("updates the date preview without preventing themes from using other patterns", async () => {
+	it("offers date formats with previews and keeps custom patterns themes may use", async () => {
 		const screen = await renderGeneralSettings();
 		await expect.element(screen.getByText(/January 23, 2026/)).toBeInTheDocument();
-		await screen.getByLabelText("Date Format").fill("yyyy/MM/dd");
+		expect(screen.getByLabelText("Custom format").query()).toBeNull();
+
+		await chooseSelectOption(screen, "Date Format", /23\/01\/2026/);
+		await screen.getByRole("button", { name: "Save", exact: true }).first().click();
+		await vi.waitFor(() =>
+			expect(mockUpdateSettings).toHaveBeenCalledWith(
+				expect.objectContaining({ dateFormat: "dd/MM/yyyy" }),
+			),
+		);
+
+		await chooseSelectOption(screen, "Date Format", "Custom format");
+		await screen.getByLabelText("Custom format").fill("yyyy/MM/dd");
 		await expect.element(screen.getByText(/2026\/01\/23/)).toBeInTheDocument();
-		await screen.getByLabelText("Date Format").fill("YYYY-MM-DD");
+		await screen.getByLabelText("Custom format").fill("YYYY-MM-DD");
 		await expect
 			.element(screen.getByText("Preview unavailable for this format"))
 			.toBeInTheDocument();
@@ -247,6 +279,12 @@ describe("GeneralSettings", () => {
 				expect.objectContaining({ dateFormat: "YYYY-MM-DD" }),
 			),
 		);
+	});
+
+	it("opens a saved non-preset date format as a custom format", async () => {
+		mockFetchSettings.mockResolvedValue({ ...defaultSettings, dateFormat: "yyyy/MM/dd" });
+		const screen = await renderGeneralSettings();
+		await expect.element(screen.getByLabelText("Custom format")).toHaveValue("yyyy/MM/dd");
 	});
 
 	it("previews month names in the active admin language", async () => {
@@ -265,23 +303,32 @@ describe("GeneralSettings", () => {
 		}
 	});
 
-	it("suggests valid timezones and rejects new unrecognized values", async () => {
+	it("lists timezones with their offset and finds them by city or offset", async () => {
 		const screen = await renderGeneralSettings();
-		await screen.getByRole("combobox", { name: "Timezone" }).fill("London");
-		await expect.element(screen.getByText("Europe/London", { exact: true })).toBeInTheDocument();
-		await screen.getByRole("button", { name: "Save", exact: true }).first().click();
-		expect(mockUpdateSettings).not.toHaveBeenCalled();
+		await searchTimezone(screen, "sao paulo");
 		await expect
-			.element(screen.getByText("Enter a recognized timezone to save"))
+			.element(screen.getByRole("option", { name: /America\/Sao Paulo · UTC-03:00/ }))
 			.toBeInTheDocument();
-		await screen.getByRole("combobox", { name: "Timezone" }).fill("Lond");
-		await userEvent.click(screen.getByText("Europe/London", { exact: true }));
+		expect(screen.getByRole("option", { name: /Europe\/London/ }).query()).toBeNull();
+		await screen.getByPlaceholder("Search by city or offset…").fill("utc");
+		await expect
+			.element(screen.getByRole("option", { name: "UTC", exact: true }))
+			.toBeInTheDocument();
+
+		await screen.getByPlaceholder("Search by city or offset…").fill("london");
+		await userEvent.click(screen.getByRole("option", { name: /Europe\/London/ }));
 		await screen.getByRole("button", { name: "Save", exact: true }).first().click();
 		await vi.waitFor(() =>
 			expect(mockUpdateSettings).toHaveBeenCalledWith(
 				expect.objectContaining({ timezone: "Europe/London" }),
 			),
 		);
+	});
+
+	it("does not list made-up timezones", async () => {
+		const screen = await renderGeneralSettings();
+		await searchTimezone(screen, "Mars/Olympus");
+		await expect.element(screen.getByText("No matching timezones")).toBeInTheDocument();
 	});
 
 	it("keeps an unrecognized existing timezone when saving another setting", async () => {
@@ -296,9 +343,10 @@ describe("GeneralSettings", () => {
 		);
 	});
 
-	it("accepts a recognized timezone alias that is not in the suggestion list", async () => {
+	it("accepts a recognized timezone alias that is not in the list", async () => {
 		const screen = await renderGeneralSettings();
-		await screen.getByRole("combobox", { name: "Timezone" }).fill("Etc/GMT");
+		await searchTimezone(screen, "Etc/GMT");
+		await userEvent.click(screen.getByRole("option", { name: /^Etc\/GMT · UTC/ }));
 		await screen.getByRole("button", { name: "Save", exact: true }).first().click();
 		await vi.waitFor(() =>
 			expect(mockUpdateSettings).toHaveBeenCalledWith(

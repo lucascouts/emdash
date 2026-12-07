@@ -6,17 +6,19 @@
  */
 
 import {
-	Autocomplete,
 	Badge,
 	Banner,
 	Button,
+	Combobox,
 	Input,
+	inputVariants,
 	Loader,
+	Select,
 	useKumoToastManager,
 } from "@cloudflare/kumo";
 import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { ArrowSquareOut, WarningCircle, Upload, X } from "@phosphor-icons/react";
+import { ArrowSquareOut, CaretDown, WarningCircle, Upload, X } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, type Locale } from "date-fns";
 import * as React from "react";
@@ -45,6 +47,40 @@ const ROLE_ADMIN = 50;
 
 const timezones = ["UTC", ...Intl.supportedValuesOf("timeZone")];
 const exampleDate = new Date(2026, 0, 23);
+
+const DATE_FORMAT_PRESETS = [
+	"MMMM d, yyyy",
+	"MMM d, yyyy",
+	"d MMMM yyyy",
+	"d MMM yyyy",
+	"EEEE, MMMM d, yyyy",
+	"EEEE, d MMMM yyyy",
+	"MM/dd/yyyy",
+	"dd/MM/yyyy",
+	"dd.MM.yyyy",
+	"yyyy-MM-dd",
+];
+const CUSTOM_DATE_FORMAT = "custom";
+
+/** `UTC-03:00` for a timezone right now, or `UTC` when it has no offset. */
+function utcOffset(timezone: string, now: Date): string {
+	try {
+		const name = new Intl.DateTimeFormat("en", { timeZone: timezone, timeZoneName: "longOffset" })
+			.formatToParts(now)
+			.find((part) => part.type === "timeZoneName")?.value;
+		if (!name || name === "GMT" || name === "GMT+00:00") return "UTC";
+		return name.replace("GMT", "UTC");
+	} catch {
+		return "";
+	}
+}
+
+/** `America/Sao Paulo · UTC-03:00`: readable, and searchable by city or offset. */
+function timezoneLabel(timezone: string, now: Date): string {
+	const offset = utcOffset(timezone, now);
+	const name = timezone.replaceAll("_", " ");
+	return offset && offset !== name ? `${name} · ${offset}` : name;
+}
 function datePreview(pattern: string, locale: Locale): string | null {
 	try {
 		return pattern.trim() ? format(exampleDate, pattern, { locale }) : null;
@@ -178,6 +214,8 @@ export function GeneralSettings() {
 	const [domainDialogOpen, setDomainDialogOpen] = React.useState(false);
 	const [notifyDialogOpen, setNotifyDialogOpen] = React.useState(false);
 	const [showTimezoneError, setShowTimezoneError] = React.useState(false);
+	const [timezoneSearch, setTimezoneSearch] = React.useState("");
+	const [customDateFormatChosen, setCustomDateFormatChosen] = React.useState(false);
 	const dateLocale = useDateLocale();
 
 	React.useEffect(() => {
@@ -252,6 +290,32 @@ export function GeneralSettings() {
 	const recognizedTimezone = isValidTimezone(timezone);
 	const savedTimezoneUnchanged = timezone === savedFormData.timezone;
 	const canSaveTimezone = recognizedTimezone || savedTimezoneUnchanged;
+	const timezoneNow = React.useMemo(() => new Date(), []);
+	const timezoneLabels = React.useMemo(
+		() => new Map(timezones.map((zone) => [zone, timezoneLabel(zone, timezoneNow)])),
+		[timezoneNow],
+	);
+	const labelForTimezone = (zone: string) =>
+		timezoneLabels.get(zone) ?? timezoneLabel(zone, timezoneNow);
+	const searchedAlias = timezoneSearch.trim();
+	const timezoneItems = [
+		...(timezones.includes(timezone) ? [] : [timezone]),
+		...(searchedAlias &&
+		searchedAlias !== timezone &&
+		!timezones.includes(searchedAlias) &&
+		isValidTimezone(searchedAlias)
+			? [searchedAlias]
+			: []),
+		...timezones,
+	];
+	const showCustomDateFormat = customDateFormatChosen || !DATE_FORMAT_PRESETS.includes(pattern);
+	const dateFormatItems = Object.fromEntries([
+		...DATE_FORMAT_PRESETS.map((preset) => [
+			preset,
+			`${datePreview(preset, dateLocale) ?? preset} (${preset})`,
+		]),
+		[CUSTOM_DATE_FORMAT, t`Custom format`],
+	]);
 
 	const handleSubmit = (e: React.FormEvent) => {
 		e.preventDefault();
@@ -568,29 +632,66 @@ export function GeneralSettings() {
 						/>
 					</SettingRow>
 					<SettingRow>
-						<Input
-							dir="ltr"
-							label={t`Date Format`}
-							value={pattern}
-							onChange={(e) => handleChange("dateFormat", e.target.value)}
-							description={
-								preview === null
-									? t`Preview unavailable for this format`
-									: t`Example: ${pattern} → ${preview}`
-							}
-						/>
+						<div className="grid gap-3">
+							<Select
+								label={t`Date Format`}
+								value={showCustomDateFormat ? CUSTOM_DATE_FORMAT : pattern}
+								items={dateFormatItems}
+								onValueChange={(value) => {
+									if (value === null) return;
+									if (value === CUSTOM_DATE_FORMAT) {
+										setCustomDateFormatChosen(true);
+										return;
+									}
+									setCustomDateFormatChosen(false);
+									handleChange("dateFormat", value);
+								}}
+							>
+								{DATE_FORMAT_PRESETS.map((preset) => (
+									<Select.Option key={preset} value={preset}>
+										<span className="flex min-w-0 items-baseline gap-2">
+											<span>{datePreview(preset, dateLocale) ?? preset}</span>
+											<span dir="ltr" className="font-mono text-xs text-kumo-subtle">
+												{preset}
+											</span>
+										</span>
+									</Select.Option>
+								))}
+								<Select.Option value={CUSTOM_DATE_FORMAT}>{t`Custom format`}</Select.Option>
+							</Select>
+							{showCustomDateFormat && (
+								<Input
+									dir="ltr"
+									label={t`Custom format`}
+									value={pattern}
+									onChange={(e) => handleChange("dateFormat", e.target.value)}
+									description={
+										preview === null
+											? t`Preview unavailable for this format`
+											: t`Example: ${pattern} → ${preview}`
+									}
+								/>
+							)}
+						</div>
 					</SettingRow>
 					<SettingRow>
-						<Autocomplete
+						<Combobox
 							label={t`Timezone`}
-							items={timezones}
+							items={timezoneItems}
 							value={timezone}
-							onValueChange={(value: string) => handleChange("timezone", value)}
+							itemToStringLabel={labelForTimezone}
+							onValueChange={(value: unknown) => {
+								if (typeof value === "string") handleChange("timezone", value);
+							}}
+							onInputValueChange={(value: string) => setTimezoneSearch(value)}
+							onOpenChange={(open: boolean) => {
+								if (!open) setTimezoneSearch("");
+							}}
 							description={
 								recognizedTimezone
-									? t`Search for an IANA timezone (e.g., Europe/London)`
+									? t`Dates on the site are shown in this timezone`
 									: savedTimezoneUnchanged
-										? t`This saved timezone isn't recognized. Choose a suggestion for reliable date display.`
+										? t`This saved timezone isn't recognized. Choose one from the list for reliable date display.`
 										: t`Choose a recognized timezone for reliable date display.`
 							}
 							error={
@@ -599,18 +700,36 @@ export function GeneralSettings() {
 									: undefined
 							}
 						>
-							<Autocomplete.InputGroup placeholder={t`Search timezones…`} />
-							<Autocomplete.Content>
-								<Autocomplete.List className="max-h-64 overflow-y-auto">
-									{(item: string) => (
-										<Autocomplete.Item key={item} value={item}>
-											{item}
-										</Autocomplete.Item>
+							<Combobox.Trigger
+								aria-label={t`Timezone`}
+								className={`${inputVariants()} relative flex w-full items-center pe-8 text-start`}
+							>
+								<Combobox.Value>
+									{(value: string | null) => (
+										<span dir="ltr" className="truncate">
+											{value ? labelForTimezone(value) : t`Select a timezone`}
+										</span>
 									)}
-								</Autocomplete.List>
-								<Autocomplete.Empty>{t`No matching timezones`}</Autocomplete.Empty>
-							</Autocomplete.Content>
-						</Autocomplete>
+								</Combobox.Value>
+								<Combobox.Icon className="absolute end-2 top-1/2 flex -translate-y-1/2 items-center text-kumo-subtle">
+									<CaretDown className="h-4 w-4" aria-hidden="true" />
+								</Combobox.Icon>
+							</Combobox.Trigger>
+							<Combobox.Content>
+								<Combobox.Input
+									aria-label={t`Search timezones`}
+									placeholder={t`Search by city or offset…`}
+								/>
+								<Combobox.Empty>{t`No matching timezones`}</Combobox.Empty>
+								<Combobox.List className="max-h-64 overflow-y-auto">
+									{(item: string) => (
+										<Combobox.Item key={item} value={item}>
+											<span dir="ltr">{labelForTimezone(item)}</span>
+										</Combobox.Item>
+									)}
+								</Combobox.List>
+							</Combobox.Content>
+						</Combobox>
 					</SettingRow>
 				</SettingsSection>
 
