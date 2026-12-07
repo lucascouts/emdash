@@ -25,7 +25,10 @@ describe("breadcrumb route metadata", () => {
 	it("nests exactly the settings sub-pages and the pages under a list", () => {
 		const settingsSubpages = paths.filter((path) => path.startsWith("/settings/"));
 		expect(settingsSubpages.length).toBeGreaterThan(0);
-		for (const path of settingsSubpages) expect(parentOf(path), path).toBe("/settings");
+		for (const path of settingsSubpages) {
+			const section = path.split("/").slice(0, 3).join("/");
+			expect(parentOf(path), path).toBe(path === section ? "/settings" : section);
+		}
 
 		expect(nestedPaths.toSorted()).toEqual(
 			[...settingsSubpages, ...NESTED_PAGES_OUTSIDE_SETTINGS].toSorted(),

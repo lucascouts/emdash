@@ -27,8 +27,8 @@ vi.mock("@tanstack/react-router", async () => {
 	const actual = await vi.importActual("@tanstack/react-router");
 	return {
 		...actual,
-		Link: ({ children, to, ...props }: any) => (
-			<a href={to} {...props}>
+		Link: ({ children, to, params, ...props }: any) => (
+			<a href={params?.id ? to.replace("$id", params.id) : to} {...props}>
 				{children}
 			</a>
 		),
@@ -128,7 +128,7 @@ describe("ApiTokenSettings", () => {
 			.element(screen.getByRole("heading", { name: "API Tokens", level: 1 }))
 			.toBeInTheDocument();
 		await expect.element(screen.getByText("Loading...")).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Create Token" }).query()).toBeNull();
+		expect(screen.getByRole("link", { name: "Create Token" }).query()).toBeNull();
 	});
 
 	it("shows a load failure without token actions", async () => {
@@ -137,65 +137,7 @@ describe("ApiTokenSettings", () => {
 
 		await expect.element(screen.getByRole("alert")).toHaveTextContent("An error occurred");
 		await expect.element(screen.getByRole("alert")).toHaveTextContent("Token service unavailable");
-		expect(screen.getByRole("button", { name: "Create Token" }).query()).toBeNull();
-	});
-
-	it("shows the empty state and opens the creation form", async () => {
-		const screen = await renderApiTokenSettings();
-
-		await expect
-			.element(screen.getByText("No API tokens yet. Create one to get started."))
-			.toBeInTheDocument();
-		await userEvent.click(screen.getByRole("button", { name: "Create Token" }));
-		await expect.element(screen.getByRole("textbox", { name: "Token Name" })).toBeInTheDocument();
-		await expect.element(screen.getByRole("button", { name: "Create Token" })).toBeDisabled();
-	});
-
-	it("creates a token and preserves its one-time reveal flow", async () => {
-		const clipboardWrite = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
-		const screen = await renderApiTokenSettings();
-		await userEvent.click(screen.getByRole("button", { name: "Create Token" }));
-		await screen.getByRole("textbox", { name: "Token Name" }).fill(" CI token ");
-		await userEvent.click(screen.getByRole("checkbox", { name: /Content Read/ }));
-		await userEvent.click(screen.getByRole("button", { name: "Create Token" }));
-
-		await vi.waitFor(() => {
-			expect(mockCreateApiToken).toHaveBeenCalledWith(
-				expect.objectContaining({
-					name: "CI token",
-					scopes: ["content:read"],
-					expiresAt: expect.any(String),
-				}),
-			);
-		});
-		await expect.element(screen.getByText("Token created: CI token")).toBeInTheDocument();
-		expect(screen.getByText("emd_secret-token-value").query()).toBeNull();
-
-		await userEvent.click(screen.getByRole("button", { name: "Show token" }));
-		await expect.element(screen.getByText("emd_secret-token-value")).toBeInTheDocument();
-		await expect.element(screen.getByRole("button", { name: "Hide token" })).toBeInTheDocument();
-
-		await userEvent.click(screen.getByRole("button", { name: "Copy token" }));
-		expect(clipboardWrite).toHaveBeenCalledWith("emd_secret-token-value");
-		await expect.element(screen.getByText("Copied to clipboard")).toBeInTheDocument();
-		clipboardWrite.mockRestore();
-	});
-
-	it("keeps the one-time token visible when the token list refetch fails", async () => {
-		mockFetchApiTokens
-			.mockResolvedValueOnce([])
-			.mockRejectedValueOnce(new Error("Token list refetch failed"));
-		const screen = await renderApiTokenSettings();
-
-		await userEvent.click(screen.getByRole("button", { name: "Create Token" }));
-		await screen.getByRole("textbox", { name: "Token Name" }).fill("CI token");
-		await userEvent.click(screen.getByRole("checkbox", { name: /Content Read/ }));
-		await userEvent.click(screen.getByRole("button", { name: "Create Token" }));
-
-		await vi.waitFor(() => expect(mockFetchApiTokens.mock.calls.length).toBeGreaterThanOrEqual(2));
-		await expect.element(screen.getByText("Token created: CI token")).toBeInTheDocument();
-		await expect.element(screen.getByRole("button", { name: "Show token" })).toBeInTheDocument();
-		expect(screen.getByRole("alert").query()).toBeNull();
+		expect(screen.getByRole("link", { name: "Create Token" }).query()).toBeNull();
 	});
 
 	it("shows the created date from the stored UTC instant, not the viewer's local zone", async () => {
@@ -241,68 +183,6 @@ describe("ApiTokenSettings", () => {
 		await expect.element(screen.getByRole("heading", { name: "Revoke?" })).toBeInTheDocument();
 	});
 
-	it("creates a token with a custom expiry date and IP rules", async () => {
-		const screen = await renderApiTokenSettings();
-		await userEvent.click(screen.getByRole("button", { name: "Create Token" }));
-		await screen.getByRole("textbox", { name: "Token Name" }).fill("Office");
-		await userEvent.click(screen.getByRole("checkbox", { name: /Content Read/ }));
-
-		await chooseOption(screen, "Expiry", "Custom date");
-		await expect.element(screen.getByRole("button", { name: "Create Token" })).toBeDisabled();
-		await screen.getByLabelText("Expires at the end of").fill("2030-06-15");
-		await screen
-			.getByRole("textbox", { name: "Allowed IPs (optional)" })
-			.fill("203.0.113.0/24\n2001:db8::/32, 198.51.100.9");
-		await screen.getByRole("textbox", { name: "Blocked IPs (optional)" }).fill("203.0.113.66");
-		await userEvent.click(screen.getByRole("button", { name: "Create Token" }));
-
-		await vi.waitFor(() => {
-			expect(mockCreateApiToken).toHaveBeenCalledWith({
-				name: "Office",
-				scopes: ["content:read"],
-				expiresAt: new Date("2030-06-15T23:59:59").toISOString(),
-				allowedIps: ["203.0.113.0/24", "2001:db8::/32", "198.51.100.9"],
-				deniedIps: ["203.0.113.66"],
-			});
-		});
-	});
-
-	it("shows a token's IP rules and edits them without touching the expiry", async () => {
-		mockFetchApiTokens.mockResolvedValue([
-			{ ...token, allowedIps: ["203.0.113.0/24"], deniedIps: [] },
-		]);
-		const screen = await renderApiTokenSettings();
-		await expect.element(screen.getByText("203.0.113.0/24")).toBeInTheDocument();
-
-		await userEvent.click(screen.getByRole("button", { name: "Edit token CI token" }));
-		await expect.element(screen.getByRole("heading", { name: "Edit token" })).toBeInTheDocument();
-		await screen.getByRole("textbox", { name: "Allowed IPs (optional)" }).fill("198.51.100.0/24");
-		screen.getByRole("button", { name: "Save" }).element().click();
-
-		await vi.waitFor(() => {
-			expect(mockUpdateApiToken).toHaveBeenCalledWith("token-1", {
-				allowedIps: ["198.51.100.0/24"],
-				deniedIps: [],
-			});
-		});
-	});
-
-	it("removes the expiry when editing with No expiry", async () => {
-		mockFetchApiTokens.mockResolvedValue([token]);
-		const screen = await renderApiTokenSettings();
-
-		await userEvent.click(screen.getByRole("button", { name: "Edit token CI token" }));
-		await chooseOption(screen, "Expiry", "No expiry");
-		screen.getByRole("button", { name: "Save" }).element().click();
-
-		await vi.waitFor(() => {
-			expect(mockUpdateApiToken).toHaveBeenCalledWith(
-				"token-1",
-				expect.objectContaining({ expiresAt: null }),
-			);
-		});
-	});
-
 	it("rolls a token with a grace period and reveals the new secret once", async () => {
 		mockFetchApiTokens.mockResolvedValue([token]);
 		const screen = await renderApiTokenSettings();
@@ -329,57 +209,26 @@ describe("ApiTokenSettings", () => {
 		await expect.element(screen.getByText("Previous secret valid until")).toBeInTheDocument();
 	});
 
-	it("suggests the admin's own IPv4, IPv6 and IPv6 /64 when an IP field is focused", async () => {
+	it("links to the token page for creating and editing", async () => {
+		mockFetchApiTokens.mockResolvedValue([
+			{ ...token, allowedIps: ["203.0.113.0/24"], deniedIps: [] },
+		]);
 		const screen = await renderApiTokenSettings();
-		await userEvent.click(screen.getByRole("button", { name: "Create Token" }));
-		expect(mockFetchClientIpSuggestions).not.toHaveBeenCalled();
 
-		await userEvent.click(screen.getByRole("textbox", { name: "Allowed IPs (optional)" }));
+		await expect.element(screen.getByText("203.0.113.0/24")).toBeInTheDocument();
 		await expect
-			.element(screen.getByRole("button", { name: "Add 203.0.113.7" }))
-			.toBeInTheDocument();
+			.element(screen.getByRole("link", { name: "Create Token" }))
+			.toHaveAttribute("href", "/settings/api-tokens/new");
 		await expect
-			.element(screen.getByRole("button", { name: "Add 2001:db8:1:2:aaaa:bbbb:cccc:dddd" }))
-			.toBeInTheDocument();
-		await userEvent.click(screen.getByRole("button", { name: "Add 2001:db8:1:2::/64" }));
-		await userEvent.click(screen.getByRole("button", { name: "Add 203.0.113.7" }));
-
-		await expect
-			.element(screen.getByRole("textbox", { name: "Allowed IPs (optional)" }))
-			.toHaveValue("2001:db8:1:2::/64\n203.0.113.7");
-		expect(screen.getByRole("button", { name: "Add 203.0.113.7" }).query()).toBeNull();
-		expect(mockFetchClientIpSuggestions).toHaveBeenCalledOnce();
+			.element(screen.getByRole("link", { name: "Edit token CI token" }))
+			.toHaveAttribute("href", "/settings/api-tokens/token-1");
+		expect(screen.getByRole("textbox", { name: "Token Name" }).query()).toBeNull();
 	});
 
-	it("edits a token's scopes", async () => {
-		mockFetchApiTokens.mockResolvedValue([token]);
+	it("shows the empty state", async () => {
 		const screen = await renderApiTokenSettings();
-
-		await userEvent.click(screen.getByRole("button", { name: "Edit token CI token" }));
 		await expect
-			.element(screen.getByRole("dialog").getByRole("checkbox", { name: "Content Read" }))
-			.toBeChecked();
-		await userEvent.click(
-			screen.getByRole("dialog").getByRole("checkbox", { name: "Media Write" }),
-		);
-		screen.getByRole("button", { name: "Save" }).element().click();
-
-		await vi.waitFor(() => {
-			expect(mockUpdateApiToken).toHaveBeenCalledWith(
-				"token-1",
-				expect.objectContaining({ scopes: ["content:read", "media:write"] }),
-			);
-		});
-	});
-
-	it("does not let the last scope be removed", async () => {
-		mockFetchApiTokens.mockResolvedValue([token]);
-		const screen = await renderApiTokenSettings();
-
-		await userEvent.click(screen.getByRole("button", { name: "Edit token CI token" }));
-		await userEvent.click(
-			screen.getByRole("dialog").getByRole("checkbox", { name: "Content Read" }),
-		);
-		await expect.element(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+			.element(screen.getByText("No API tokens yet. Create one to get started."))
+			.toBeInTheDocument();
 	});
 });

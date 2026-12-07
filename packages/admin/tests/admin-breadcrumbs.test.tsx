@@ -21,6 +21,8 @@ import { createTestQueryClient } from "./utils/test-helpers";
 
 const ROLE_EDITOR = 40;
 const ROLE_ADMIN = 50;
+/** A settings section, one level under Settings; deeper pages belong to a section. */
+const SETTINGS_SECTION_PATH = /^\/settings\/[^/]+$/;
 const ADMIN = "/_emdash/admin";
 
 const MANIFEST: AdminManifest = {
@@ -198,7 +200,7 @@ describe("admin breadcrumbs", () => {
 		const rows = [
 			...document.querySelectorAll<HTMLAnchorElement>(`main a[href^="${ADMIN}/settings/"]`),
 		];
-		const subpages = Object.keys(routes).filter((path) => path.startsWith("/settings/"));
+		const subpages = Object.keys(routes).filter((path) => SETTINGS_SECTION_PATH.test(path));
 		expect(rows.map((row) => row.getAttribute("href")!.slice(ADMIN.length)).toSorted()).toEqual(
 			subpages.toSorted(),
 		);
@@ -206,6 +208,20 @@ describe("admin breadcrumbs", () => {
 			const path = row.getAttribute("href")!.slice(ADMIN.length);
 			expect(crumbLabel(path), path).toBe(row.innerText.split("\n")[0]);
 		}
+	});
+
+	it("puts the new API token page under API Tokens", async () => {
+		on("/_emdash/api/plugins", () => json({ data: { items: [] } }));
+		await openAdmin("/settings/api-tokens/new");
+
+		await expect
+			.element(page.getByRole("heading", { name: "New API token", level: 1 }))
+			.toBeVisible();
+		expect(readTrail()).toEqual([
+			{ label: "Settings", href: `${ADMIN}/settings` },
+			{ label: "API Tokens", href: `${ADMIN}/settings/api-tokens` },
+			{ label: "New API token", current: "page" },
+		]);
 	});
 
 	it("puts Relations under Content Types", async () => {

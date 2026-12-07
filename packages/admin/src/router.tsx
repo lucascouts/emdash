@@ -67,6 +67,7 @@ import { SectionEditor } from "./components/SectionEditor";
 import { Sections } from "./components/Sections";
 import { Settings } from "./components/Settings";
 import { AllowedDomainsSettings } from "./components/settings/AllowedDomainsSettings";
+import { ApiTokenCreatePage, ApiTokenEditPage } from "./components/settings/ApiTokenEditor";
 import { ApiTokenSettings } from "./components/settings/ApiTokenSettings";
 import { BackupSettings } from "./components/settings/BackupSettings";
 import { EmailSettings } from "./components/settings/EmailSettings";
@@ -3287,6 +3288,39 @@ const apiTokenSettingsRoute = createRoute({
 	staticData: { pageTitle: msg`API Tokens`, breadcrumb: { parent: "/settings" } },
 });
 
+const apiTokenCreateRoute = createRoute({
+	getParentRoute: () => adminLayoutRoute,
+	path: "/settings/api-tokens/new",
+	component: () => (
+		<RequireAdmin>
+			<ApiTokenCreatePage />
+		</RequireAdmin>
+	),
+	staticData: {
+		pageTitle: msg`New API token`,
+		breadcrumb: { parent: "/settings/api-tokens" },
+	},
+});
+
+const apiTokenEditRoute = createRoute({
+	getParentRoute: () => adminLayoutRoute,
+	path: "/settings/api-tokens/$id",
+	component: ApiTokenEditRouteComponent,
+	staticData: {
+		pageTitle: msg`Edit token`,
+		breadcrumb: { parent: "/settings/api-tokens", dynamic: true },
+	},
+});
+
+function ApiTokenEditRouteComponent() {
+	const { id } = useParams({ from: "/_admin/settings/api-tokens/$id" });
+	return (
+		<RequireAdmin>
+			<ApiTokenEditPage tokenId={id} />
+		</RequireAdmin>
+	);
+}
+
 // Email settings route
 const emailSettingsRoute = createRoute({
 	getParentRoute: () => adminLayoutRoute,
@@ -4119,6 +4153,8 @@ const adminRoutes = adminLayoutRoute.addChildren([
 	securitySettingsRoute,
 	allowedDomainsSettingsRoute,
 	apiTokenSettingsRoute,
+	apiTokenCreateRoute,
+	apiTokenEditRoute,
 	emailSettingsRoute,
 	backupSettingsRoute,
 	transferSettingsRoute,
