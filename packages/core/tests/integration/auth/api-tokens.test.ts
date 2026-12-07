@@ -318,6 +318,21 @@ describe("handleApiTokenUpdate", () => {
 		expect(await resolveApiToken(db, raw, { clientIp: "198.51.100.7" })).toBeNull();
 	});
 
+	it("changes scopes, and the token then resolves with the new scopes", async () => {
+		const created = await handleApiTokenCreate(db, "user_1", {
+			name: "CI",
+			scopes: ["content:read"],
+		});
+
+		const updated = await handleApiTokenUpdate(db, created.data!.info.id, "user_1", {
+			scopes: ["content:read", "media:write", "content:read"],
+		});
+		expect(updated.data!.scopes).toEqual(["content:read", "media:write"]);
+
+		const resolved = await resolveApiToken(db, created.data!.token);
+		expect(resolved!.scopes).toEqual(["content:read", "media:write"]);
+	});
+
 	it("cannot update another user's token", async () => {
 		await db
 			.insertInto("users")

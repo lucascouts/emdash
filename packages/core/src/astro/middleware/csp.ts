@@ -78,8 +78,15 @@ function getHttpOrigin(rawUrl: string | undefined): string | undefined {
 	}
 }
 
+/**
+ * Public IP echo services the API token form asks for the admin's own IPv4
+ * and IPv6 addresses. The site itself only sees the one address family the
+ * browser connected with.
+ */
+export const CLIENT_IP_LOOKUP_ORIGINS = ["https://api.ipify.org", "https://api6.ipify.org"];
+
 export function buildEmDashCsp(registry?: RegistryConfigInput, storageEndpoint?: string): string {
-	const connectSrc = ["connect-src 'self'"];
+	const connectSrc = ["connect-src 'self'", ...CLIENT_IP_LOOKUP_ORIGINS];
 	const origins = new Set<string>();
 	const registryAggregatorOrigin = getRegistryAggregatorOrigin(registry);
 	if (registryAggregatorOrigin) origins.add(registryAggregatorOrigin);

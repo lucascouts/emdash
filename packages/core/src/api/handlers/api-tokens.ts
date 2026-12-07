@@ -204,7 +204,7 @@ export async function handleApiTokenList(
 }
 
 /**
- * Update a token's name, expiry, or IP rules. Omitted fields are unchanged;
+ * Update a token's name, scopes, expiry, or IP rules. Omitted fields are unchanged;
  * `expiresAt: null` removes the expiry and an empty IP list removes the rule.
  */
 export async function handleApiTokenUpdate(
@@ -213,6 +213,7 @@ export async function handleApiTokenUpdate(
 	userId: string,
 	input: {
 		name?: string;
+		scopes?: string[];
 		expiresAt?: string | null;
 		allowedIps?: string[];
 		deniedIps?: string[];
@@ -220,9 +221,10 @@ export async function handleApiTokenUpdate(
 ): Promise<ApiResult<ApiTokenInfo>> {
 	try {
 		const changes: Partial<
-			Pick<TokenInfoRow, "name" | "expires_at" | "allowed_ips" | "denied_ips">
+			Pick<TokenInfoRow, "name" | "scopes" | "expires_at" | "allowed_ips" | "denied_ips">
 		> = {};
 		if (input.name !== undefined) changes.name = input.name;
+		if (input.scopes !== undefined) changes.scopes = JSON.stringify([...new Set(input.scopes)]);
 		if (input.expiresAt !== undefined) changes.expires_at = input.expiresAt;
 		if (input.allowedIps !== undefined) changes.allowed_ips = serializeIpList(input.allowedIps);
 		if (input.deniedIps !== undefined) changes.denied_ips = serializeIpList(input.deniedIps);

@@ -342,12 +342,14 @@ export {
 	type ApiTokenCreateResult,
 	type CreateApiTokenInput,
 	type UpdateApiTokenInput,
+	type ClientIpSuggestions,
 	type ApiTokenScopeValue,
 	API_TOKEN_SCOPES,
 	fetchApiTokens,
 	createApiToken,
 	updateApiToken,
 	rollApiToken,
+	fetchClientIpSuggestions,
 	revokeApiToken,
 } from "./api-tokens.js";
 

@@ -50,6 +50,7 @@ export interface CreateApiTokenInput {
 /** Input for updating a token. Omitted fields are unchanged. */
 export interface UpdateApiTokenInput {
 	name?: string;
+	scopes?: string[];
 	/** `null` removes the expiry. */
 	expiresAt?: string | null;
 	allowedIps?: string[];
@@ -151,4 +152,58 @@ export async function rollApiToken(
 	});
 
 	return parseApiResponse<ApiTokenCreateResult>(response, i18n._(msg`Failed to roll API token`));
+}
+
+/** The admin's own addresses, for suggesting IP rules. */
+export interface ClientIpSuggestions {
+	/** The address this site sees, the one a token check would use. */
+	site: string | null;
+	ipv4: string | null;
+	ipv6: string | null;
+}
+
+const IPV4_LOOKUP_URL = "https://api.ipify.org?format=json";
+const IPV6_LOOKUP_URL = "https://api6.ipify.org?format=json";
+const IP_LOOKUP_TIMEOUT_MS = 4000;
+
+async function lookUpPublicIp(url: string): Promise<string | null> {
+	try {
+		const response = await fetch(url, {
+			signal: AbortSignal.timeout(IP_LOOKUP_TIMEOUT_MS),
+			credentials: "omit",
+			referrerPolicy: "no-referrer",
+		});
+		if (!response.ok) return null;
+		const body: unknown = await response.json();
+		if (typeof body === "object" && body !== null && "ip" in body && typeof body.ip === "string") {
+			return body.ip;
+		}
+		return null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Find the admin's IPv4 and IPv6 addresses. The site reports the address of
+ * this connection; a public echo service (ipify) is asked for each family,
+ * since one connection only uses one of them. Any lookup that fails is null.
+ */
+export async function fetchClientIpSuggestions(): Promise<ClientIpSuggestions> {
+	const site = (async () => {
+		try {
+			const response = await apiFetch(apiPath`${API_BASE_PATH}/admin/api-tokens/client-ip`);
+			if (!response.ok) return null;
+			const result = await parseApiResponse<{ ip: string | null }>(response, "");
+			return result.ip;
+		} catch {
+			return null;
+		}
+	})();
+	const [siteIp, ipv4, ipv6] = await Promise.all([
+		site,
+		lookUpPublicIp(IPV4_LOOKUP_URL),
+		lookUpPublicIp(IPV6_LOOKUP_URL),
+	]);
+	return { site: siteIp, ipv4, ipv6: ipv6 && ipv6.includes(":") ? ipv6 : null };
 }

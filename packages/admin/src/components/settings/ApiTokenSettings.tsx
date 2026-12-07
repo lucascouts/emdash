@@ -35,6 +35,7 @@ import {
 	createApiToken,
 	updateApiToken,
 	rollApiToken,
+	fetchClientIpSuggestions,
 	revokeApiToken,
 	API_TOKEN_SCOPES,
 	type ApiTokenCreateResult,
@@ -187,6 +188,33 @@ function parseIpList(text: string): string[] {
 		.filter(Boolean);
 }
 
+function toggleInSet(set: ReadonlySet<string>, value: string): Set<string> {
+	const next = new Set(set);
+	if (next.has(value)) next.delete(value);
+	else next.add(value);
+	return next;
+}
+
+const HEX_GROUP = /^[0-9a-f]{1,4}$/i;
+
+/** The /64 network of an IPv6 address (`2001:db8:1:2::/64`), or null. */
+function ipv6Network64(ip: string): string | null {
+	if (!ip.includes(":") || ip.includes(".")) return null;
+	const [head = "", tail = ""] = ip.split("::");
+	const headGroups = head ? head.split(":") : [];
+	const tailGroups = tail ? tail.split(":") : [];
+	const missing = 8 - headGroups.length - tailGroups.length;
+	if (missing < 0 || (!ip.includes("::") && missing !== 0)) return null;
+	const groups = [
+		...headGroups,
+		...Array.from<string>({ length: missing }).fill("0"),
+		...tailGroups,
+	];
+	if (groups.length !== 8 || !groups.every((group) => HEX_GROUP.test(group))) return null;
+	const network = groups.slice(0, 4).map((group) => Number.parseInt(group, 16).toString(16));
+	return `${network.join(":")}::/64`;
+}
+
 // =============================================================================
 // Main component
 // =============================================================================
@@ -216,6 +244,13 @@ export function ApiTokenSettings() {
 		queryKey: ["plugins"],
 		queryFn: fetchPlugins,
 	});
+	const pluginScopes = React.useMemo(
+		() =>
+			plugins
+				.filter((plugin) => (plugin.mcpTools?.length ?? 0) > 0)
+				.map((plugin) => ({ scope: `mcp:tools:${plugin.id}`, name: plugin.name })),
+		[plugins],
+	);
 
 	const createMutation = useMutation({
 		mutationFn: createApiToken,
@@ -424,9 +459,7 @@ export function ApiTokenSettings() {
 								expirySelectItems={expirySelectItems}
 								isCreating={createMutation.isPending}
 								error={createMutation.error?.message ?? null}
-								pluginScopes={plugins
-									.filter((plugin) => (plugin.mcpTools?.length ?? 0) > 0)
-									.map((plugin) => ({ scope: `mcp:tools:${plugin.id}`, name: plugin.name }))}
+								pluginScopes={pluginScopes}
 								onSubmit={(input) => createMutation.mutate(input)}
 							/>
 						</SettingRow>
@@ -625,6 +658,7 @@ export function ApiTokenSettings() {
 				<EditTokenDialog
 					key={editToken.id}
 					token={editToken}
+					pluginScopes={pluginScopes}
 					expirySelectItems={editExpirySelectItems}
 					isPending={updateMutation.isPending}
 					error={updateMutation.error}
@@ -672,18 +706,6 @@ function CreateTokenForm({
 	const [allowedIps, setAllowedIps] = React.useState("");
 	const [deniedIps, setDeniedIps] = React.useState("");
 
-	const toggleScope = (scope: string) => {
-		setSelectedScopes((prev) => {
-			const next = new Set(prev);
-			if (next.has(scope)) {
-				next.delete(scope);
-			} else {
-				next.add(scope);
-			}
-			return next;
-		});
-	};
-
 	const handleSubmit = (e: React.FormEvent) => {
 		e.preventDefault();
 		onSubmit({
@@ -714,41 +736,11 @@ function CreateTokenForm({
 					autoFocus
 				/>
 
-				<div className="grid gap-2">
-					<div className="text-sm font-medium">{t(msg`Scopes`)}</div>
-					<div className="grid gap-3">
-						{API_TOKEN_SCOPE_VALUES.map(({ scope, label, description }) => {
-							return (
-								<label key={scope} className="flex cursor-pointer items-start gap-2">
-									<Checkbox
-										checked={selectedScopes.has(scope)}
-										onCheckedChange={() => toggleScope(scope)}
-										aria-label={t(label)}
-									/>
-									<div className="min-w-0">
-										<div className="text-sm font-medium">{t(label)}</div>
-										<div className="text-sm leading-5 text-kumo-subtle">{t(description)}</div>
-									</div>
-								</label>
-							);
-						})}
-						{pluginScopes.map((plugin) => (
-							<label key={plugin.scope} className="flex cursor-pointer items-start gap-2">
-								<Checkbox
-									checked={selectedScopes.has(plugin.scope)}
-									onCheckedChange={() => toggleScope(plugin.scope)}
-									aria-label={t`Plugin tools: ${plugin.name}`}
-								/>
-								<div className="min-w-0">
-									<div className="text-sm font-medium">{t`Plugin tools: ${plugin.name}`}</div>
-									<div className="text-sm leading-5 text-kumo-subtle">
-										{t`Invoke only this plugin's enabled MCP tools`}
-									</div>
-								</div>
-							</label>
-						))}
-					</div>
-				</div>
+				<ScopeFields
+					selectedScopes={selectedScopes}
+					onToggle={(scope) => setSelectedScopes((prev) => toggleInSet(prev, scope))}
+					pluginScopes={pluginScopes}
+				/>
 
 				<ExpiryFields
 					options={EXPIRY_OPTIONS}
@@ -826,11 +818,104 @@ function ExpiryFields({
 	);
 }
 
+interface ScopeFieldsProps {
+	selectedScopes: ReadonlySet<string>;
+	onToggle: (scope: string) => void;
+	pluginScopes: Array<{ scope: string; name: string }>;
+}
+
+function ScopeFields({ selectedScopes, onToggle, pluginScopes }: ScopeFieldsProps) {
+	const { t } = useLingui();
+	return (
+		<div className="grid gap-2">
+			<div className="text-sm font-medium">{t(msg`Scopes`)}</div>
+			<div className="grid gap-3">
+				{API_TOKEN_SCOPE_VALUES.map(({ scope, label, description }) => (
+					<label key={scope} className="flex cursor-pointer items-start gap-2">
+						<Checkbox
+							checked={selectedScopes.has(scope)}
+							onCheckedChange={() => onToggle(scope)}
+							aria-label={t(label)}
+						/>
+						<div className="min-w-0">
+							<div className="text-sm font-medium">{t(label)}</div>
+							<div className="text-sm leading-5 text-kumo-subtle">{t(description)}</div>
+						</div>
+					</label>
+				))}
+				{pluginScopes.map((plugin) => (
+					<label key={plugin.scope} className="flex cursor-pointer items-start gap-2">
+						<Checkbox
+							checked={selectedScopes.has(plugin.scope)}
+							onCheckedChange={() => onToggle(plugin.scope)}
+							aria-label={t`Plugin tools: ${plugin.name}`}
+						/>
+						<div className="min-w-0">
+							<div className="text-sm font-medium">{t`Plugin tools: ${plugin.name}`}</div>
+							<div className="text-sm leading-5 text-kumo-subtle">
+								{t`Invoke only this plugin's enabled MCP tools`}
+							</div>
+						</div>
+					</label>
+				))}
+			</div>
+		</div>
+	);
+}
+
 interface IpRuleFieldsProps {
 	allowedIps: string;
 	onAllowedIpsChange: (value: string) => void;
 	deniedIps: string;
 	onDeniedIpsChange: (value: string) => void;
+}
+
+interface IpSuggestion {
+	value: string;
+	label: string;
+}
+
+function IpSuggestions({
+	suggestions,
+	current,
+	onAdd,
+}: {
+	suggestions: IpSuggestion[];
+	current: string;
+	onAdd: (value: string) => void;
+}) {
+	const { t } = useLingui();
+	const present = new Set(parseIpList(current));
+	const available = suggestions.filter((suggestion) => !present.has(suggestion.value));
+	if (available.length === 0) return null;
+	return (
+		<div className="flex flex-wrap items-center gap-2 text-sm">
+			<span className="text-kumo-subtle">{t`Your IP:`}</span>
+			{available.map((suggestion) => (
+				<Button
+					key={suggestion.value}
+					type="button"
+					variant="secondary"
+					size="sm"
+					icon={<Plus />}
+					onClick={() => onAdd(suggestion.value)}
+					aria-label={t`Add ${suggestion.value}`}
+				>
+					<span dir="ltr" className="font-mono">
+						{suggestion.value}
+					</span>
+					<span className="text-kumo-subtle">{suggestion.label}</span>
+				</Button>
+			))}
+		</div>
+	);
+}
+
+const TRAILING_WHITESPACE = /\s+$/;
+
+function appendIpRule(text: string, rule: string): string {
+	const trimmed = text.replace(TRAILING_WHITESPACE, "");
+	return trimmed ? `${trimmed}\n${rule}` : rule;
 }
 
 function IpRuleFields({
@@ -840,6 +925,33 @@ function IpRuleFields({
 	onDeniedIpsChange,
 }: IpRuleFieldsProps) {
 	const { t } = useLingui();
+	const [focused, setFocused] = React.useState<"allowed" | "denied" | null>(null);
+	const { data: clientIps } = useQuery({
+		queryKey: ["api-tokens", "client-ip-suggestions"],
+		queryFn: fetchClientIpSuggestions,
+		enabled: focused !== null,
+		staleTime: Number.POSITIVE_INFINITY,
+		retry: false,
+	});
+
+	const suggestions = React.useMemo<IpSuggestion[]>(() => {
+		if (!clientIps) return [];
+		const result: IpSuggestion[] = [];
+		const add = (value: string | null, label: string) => {
+			if (value && !result.some((item) => item.value === value)) result.push({ value, label });
+		};
+		for (const ip of [clientIps.ipv4, clientIps.site]) {
+			if (ip && !ip.includes(":")) add(ip, t`IPv4`);
+		}
+		for (const ip of [clientIps.ipv6, clientIps.site]) {
+			if (ip && ip.includes(":")) {
+				add(ip, t`IPv6`);
+				add(ipv6Network64(ip), t`IPv6 network`);
+			}
+		}
+		return result;
+	}, [clientIps, t]);
+
 	return (
 		<div className="grid gap-3">
 			<InputArea
@@ -849,9 +961,17 @@ function IpRuleFields({
 				description={t`One IP address or CIDR range per line. When set, only these addresses can use the token.`}
 				rows={3}
 				value={allowedIps}
+				onFocus={() => setFocused("allowed")}
 				onChange={(e) => onAllowedIpsChange(e.target.value)}
 				placeholder="203.0.113.7&#10;2001:db8::/32"
 			/>
+			{focused === "allowed" && (
+				<IpSuggestions
+					suggestions={suggestions}
+					current={allowedIps}
+					onAdd={(rule) => onAllowedIpsChange(appendIpRule(allowedIps, rule))}
+				/>
+			)}
 			<InputArea
 				dir="ltr"
 				className="w-full font-mono"
@@ -859,9 +979,17 @@ function IpRuleFields({
 				description={t`One IP address or CIDR range per line. Blocked addresses are refused even when allowed.`}
 				rows={3}
 				value={deniedIps}
+				onFocus={() => setFocused("denied")}
 				onChange={(e) => onDeniedIpsChange(e.target.value)}
 				placeholder="10.0.0.0/8"
 			/>
+			{focused === "denied" && (
+				<IpSuggestions
+					suggestions={suggestions}
+					current={deniedIps}
+					onAdd={(rule) => onDeniedIpsChange(appendIpRule(deniedIps, rule))}
+				/>
+			)}
 			<p className="text-sm leading-5 text-kumo-subtle">
 				{t`With IP rules, a request is refused when the site cannot determine the client IP. On Node.js, configure trustedProxyHeaders.`}
 			</p>
@@ -875,6 +1003,7 @@ function IpRuleFields({
 
 interface EditTokenDialogProps {
 	token: ApiTokenInfo;
+	pluginScopes: Array<{ scope: string; name: string }>;
 	expirySelectItems: Record<string, string>;
 	isPending: boolean;
 	error: unknown;
@@ -884,6 +1013,7 @@ interface EditTokenDialogProps {
 
 function EditTokenDialog({
 	token,
+	pluginScopes,
 	expirySelectItems,
 	isPending,
 	error,
@@ -892,12 +1022,14 @@ function EditTokenDialog({
 }: EditTokenDialogProps) {
 	const { t } = useLingui();
 	const [name, setName] = React.useState(token.name);
+	const [scopes, setScopes] = React.useState<Set<string>>(() => new Set(token.scopes));
 	const [expiry, setExpiry] = React.useState("keep");
 	const [customDate, setCustomDate] = React.useState("");
 	const [allowedIps, setAllowedIps] = React.useState((token.allowedIps ?? []).join("\n"));
 	const [deniedIps, setDeniedIps] = React.useState((token.deniedIps ?? []).join("\n"));
 
-	const isValid = name.trim().length > 0 && (expiry !== "custom" || customDate !== "");
+	const isValid =
+		name.trim().length > 0 && scopes.size > 0 && (expiry !== "custom" || customDate !== "");
 
 	const submit = () => {
 		const input: UpdateApiTokenInput = {
@@ -905,6 +1037,9 @@ function EditTokenDialog({
 			deniedIps: parseIpList(deniedIps),
 		};
 		if (name.trim() !== token.name) input.name = name.trim();
+		const scopesChanged =
+			scopes.size !== token.scopes.length || token.scopes.some((scope) => !scopes.has(scope));
+		if (scopesChanged) input.scopes = [...scopes];
 		if (expiry === "none") input.expiresAt = null;
 		else if (expiry !== "keep") input.expiresAt = computeExpiryDate(expiry, customDate);
 		onSubmit(input);
@@ -930,6 +1065,11 @@ function EditTokenDialog({
 					value={name}
 					onChange={(e) => setName(e.target.value)}
 					required
+				/>
+				<ScopeFields
+					selectedScopes={scopes}
+					onToggle={(scope) => setScopes((prev) => toggleInSet(prev, scope))}
+					pluginScopes={pluginScopes}
 				/>
 				<ExpiryFields
 					options={EDIT_EXPIRY_OPTIONS}

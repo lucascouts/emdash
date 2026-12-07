@@ -30,6 +30,7 @@ export const apiTokenCreateBody = z.object({
 export const apiTokenUpdateBody = z
 	.object({
 		name: z.string().min(1).max(100).optional(),
+		scopes: z.array(z.string().refine(isValidScope)).min(1).optional(),
 		expiresAt: futureDatetime.nullable().optional(),
 		allowedIps: ipRuleList.optional(),
 		deniedIps: ipRuleList.optional(),

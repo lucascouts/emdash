@@ -50,6 +50,14 @@ describe("API token request bodies", () => {
 		expect(apiTokenUpdateBody.parse({ expiresAt: null })).toEqual({ expiresAt: null });
 	});
 
+	it("accepts known scopes on update and refuses unknown or empty scope lists", () => {
+		expect(apiTokenUpdateBody.parse({ scopes: ["content:read"] })).toEqual({
+			scopes: ["content:read"],
+		});
+		expect(apiTokenUpdateBody.safeParse({ scopes: [] }).success).toBe(false);
+		expect(apiTokenUpdateBody.safeParse({ scopes: ["root:everything"] }).success).toBe(false);
+	});
+
 	it("defaults the roll grace period to zero and caps it at 30 days", () => {
 		expect(apiTokenRollBody.parse({})).toEqual({ gracePeriodSeconds: 0 });
 		expect(apiTokenRollBody.safeParse({ gracePeriodSeconds: 30 * 86_400 + 1 }).success).toBe(false);

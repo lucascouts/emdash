@@ -17,6 +17,8 @@ const mockCreateApiToken = vi.fn<(input: CreateApiTokenInput) => Promise<ApiToke
 const mockRevokeApiToken = vi.fn<(id: string) => Promise<void>>();
 const mockUpdateApiToken =
 	vi.fn<(id: string, input: UpdateApiTokenInput) => Promise<ApiTokenInfo>>();
+const mockFetchClientIpSuggestions =
+	vi.fn<() => Promise<{ site: string | null; ipv4: string | null; ipv6: string | null }>>();
 const mockRollApiToken =
 	vi.fn<(id: string, gracePeriodSeconds: number) => Promise<ApiTokenCreateResult>>();
 const mockFetchPlugins = vi.fn();
@@ -43,6 +45,7 @@ vi.mock("../../../src/lib/api/api-tokens.js", async () => {
 		updateApiToken: (id: string, input: UpdateApiTokenInput) => mockUpdateApiToken(id, input),
 		rollApiToken: (id: string, gracePeriodSeconds: number) =>
 			mockRollApiToken(id, gracePeriodSeconds),
+		fetchClientIpSuggestions: () => mockFetchClientIpSuggestions(),
 	};
 });
 
@@ -98,6 +101,11 @@ beforeEach(() => {
 	mockRevokeApiToken.mockResolvedValue(undefined);
 	mockUpdateApiToken.mockResolvedValue(token);
 	mockRollApiToken.mockResolvedValue({ token: "emd_rolled-secret", info: token });
+	mockFetchClientIpSuggestions.mockResolvedValue({
+		site: "203.0.113.7",
+		ipv4: "203.0.113.7",
+		ipv6: "2001:db8:1:2:aaaa:bbbb:cccc:dddd",
+	});
 });
 
 async function chooseOption(
@@ -319,5 +327,59 @@ describe("ApiTokenSettings", () => {
 		const screen = await renderApiTokenSettings();
 
 		await expect.element(screen.getByText("Previous secret valid until")).toBeInTheDocument();
+	});
+
+	it("suggests the admin's own IPv4, IPv6 and IPv6 /64 when an IP field is focused", async () => {
+		const screen = await renderApiTokenSettings();
+		await userEvent.click(screen.getByRole("button", { name: "Create Token" }));
+		expect(mockFetchClientIpSuggestions).not.toHaveBeenCalled();
+
+		await userEvent.click(screen.getByRole("textbox", { name: "Allowed IPs (optional)" }));
+		await expect
+			.element(screen.getByRole("button", { name: "Add 203.0.113.7" }))
+			.toBeInTheDocument();
+		await expect
+			.element(screen.getByRole("button", { name: "Add 2001:db8:1:2:aaaa:bbbb:cccc:dddd" }))
+			.toBeInTheDocument();
+		await userEvent.click(screen.getByRole("button", { name: "Add 2001:db8:1:2::/64" }));
+		await userEvent.click(screen.getByRole("button", { name: "Add 203.0.113.7" }));
+
+		await expect
+			.element(screen.getByRole("textbox", { name: "Allowed IPs (optional)" }))
+			.toHaveValue("2001:db8:1:2::/64\n203.0.113.7");
+		expect(screen.getByRole("button", { name: "Add 203.0.113.7" }).query()).toBeNull();
+		expect(mockFetchClientIpSuggestions).toHaveBeenCalledOnce();
+	});
+
+	it("edits a token's scopes", async () => {
+		mockFetchApiTokens.mockResolvedValue([token]);
+		const screen = await renderApiTokenSettings();
+
+		await userEvent.click(screen.getByRole("button", { name: "Edit token CI token" }));
+		await expect
+			.element(screen.getByRole("dialog").getByRole("checkbox", { name: "Content Read" }))
+			.toBeChecked();
+		await userEvent.click(
+			screen.getByRole("dialog").getByRole("checkbox", { name: "Media Write" }),
+		);
+		screen.getByRole("button", { name: "Save" }).element().click();
+
+		await vi.waitFor(() => {
+			expect(mockUpdateApiToken).toHaveBeenCalledWith(
+				"token-1",
+				expect.objectContaining({ scopes: ["content:read", "media:write"] }),
+			);
+		});
+	});
+
+	it("does not let the last scope be removed", async () => {
+		mockFetchApiTokens.mockResolvedValue([token]);
+		const screen = await renderApiTokenSettings();
+
+		await userEvent.click(screen.getByRole("button", { name: "Edit token CI token" }));
+		await userEvent.click(
+			screen.getByRole("dialog").getByRole("checkbox", { name: "Content Read" }),
+		);
+		await expect.element(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 	});
 });

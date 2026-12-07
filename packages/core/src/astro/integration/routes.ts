@@ -881,6 +881,11 @@ export function injectCoreRoutes(
 	});
 
 	injectRoute({
+		pattern: "/_emdash/api/admin/api-tokens/client-ip",
+		entrypoint: resolveRoute("api/admin/api-tokens/client-ip.ts"),
+	});
+
+	injectRoute({
 		pattern: "/_emdash/api/admin/api-tokens/[id]",
 		entrypoint: resolveRoute("api/admin/api-tokens/[id].ts"),
 	});

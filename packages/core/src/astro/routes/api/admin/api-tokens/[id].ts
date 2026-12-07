@@ -1,7 +1,7 @@
 /**
  * Single API token endpoint
  *
- * PATCH  /_emdash/api/admin/api-tokens/:id — Update name, expiry, or IP rules
+ * PATCH  /_emdash/api/admin/api-tokens/:id — Update name, scopes, expiry, or IP rules
  * DELETE /_emdash/api/admin/api-tokens/:id — Revoke a token
  */
 
@@ -17,7 +17,7 @@ import { apiTokenUpdateBody } from "#api/schemas/api-tokens.js";
 export const prerender = false;
 
 /**
- * Update an API token's name, expiry, or IP rules.
+ * Update an API token's name, scopes, expiry, or IP rules.
  */
 export const PATCH: APIRoute = async ({ params, request, locals }) => {
 	const { emdash, user } = locals;
