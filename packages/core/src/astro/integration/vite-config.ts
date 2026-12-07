@@ -609,6 +609,7 @@ export function createViteConfig(
 			),
 			__EMDASH_ADMIN_LOCALES__: JSON.stringify(adminLocales ?? null),
 			__EMDASH_ROUTE_PREFIX__: JSON.stringify(options.resolvedConfig.routePrefix ?? "/_emdash"),
+			__EMDASH_ADMIN_PATH__: JSON.stringify(options.resolvedConfig.adminPath ?? "/admin"),
 			__EMDASH_ASTRO_BASE__: JSON.stringify(
 				(options.astroConfig.base ?? "/").replace(TRAILING_SLASHES, ""),
 			),

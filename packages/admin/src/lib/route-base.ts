@@ -1,8 +1,16 @@
 declare const __EMDASH_ROUTE_BASE__: string | undefined;
 declare const __EMDASH_ROUTE_PREFIX__: string | undefined;
+declare const __EMDASH_ADMIN_PATH__: string | undefined;
 declare const __EMDASH_ASTRO_BASE__: string | undefined;
 
 const CANONICAL_PREFIX = "/_emdash";
+const CANONICAL_ADMIN_PATH = "/admin";
+
+/** The admin's path under the route prefix: `/admin` unless `adminPath` chose another one. */
+export const ADMIN_PATH =
+	typeof __EMDASH_ADMIN_PATH__ !== "undefined" && __EMDASH_ADMIN_PATH__
+		? __EMDASH_ADMIN_PATH__
+		: CANONICAL_ADMIN_PATH;
 const ROOT_PREFIX_PATHS = ["/api", "/oauth", "/visual-editing", "/.well-known/auth"];
 
 /**
@@ -16,7 +24,7 @@ export const EMDASH_BASE =
 const ROOT_PREFIX =
 	typeof __EMDASH_ROUTE_PREFIX__ !== "undefined" && __EMDASH_ROUTE_PREFIX__ === "";
 
-export const ADMIN_BASEPATH = `${EMDASH_BASE}/admin`;
+export const ADMIN_BASEPATH = `${EMDASH_BASE}${ADMIN_PATH}`;
 
 /** Astro's `base` without its trailing slash; `""` at the root. */
 export const ASTRO_BASE =
@@ -30,10 +38,12 @@ export const ASTRO_BASE =
  * is harmless.
  */
 export function emdashPath(path: string): string {
-	if (EMDASH_BASE === CANONICAL_PREFIX) return path;
+	if (EMDASH_BASE === CANONICAL_PREFIX && ADMIN_PATH === CANONICAL_ADMIN_PATH) return path;
 	if (path === CANONICAL_PREFIX) return EMDASH_BASE;
 	if (path.startsWith(`${CANONICAL_PREFIX}/`)) {
-		return `${EMDASH_BASE}${path.slice(CANONICAL_PREFIX.length)}`;
+		const rest = path.slice(CANONICAL_PREFIX.length);
+		const isAdmin = rest === CANONICAL_ADMIN_PATH || rest.startsWith(`${CANONICAL_ADMIN_PATH}/`);
+		return `${EMDASH_BASE}${isAdmin ? `${ADMIN_PATH}${rest.slice(CANONICAL_ADMIN_PATH.length)}` : rest}`;
 	}
 	return path;
 }

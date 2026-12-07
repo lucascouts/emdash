@@ -23,7 +23,7 @@ import type {
 	AstroIntegrationMiddleware,
 } from "astro";
 
-import { DEFAULT_ROUTE_PREFIX } from "../../api/public-url.js";
+import { DEFAULT_ADMIN_PATH, DEFAULT_ROUTE_PREFIX } from "../../api/public-url.js";
 import { validateAllowedOrigins, validateOriginShape } from "../../auth/allowed-origins.js";
 import { hostSessionCookieSettings, resolveSessionCookie } from "../../auth/auth-cookie.js";
 import { unknownOptionWarning, validateConfigShape } from "../../config/options-schema.js";
@@ -53,7 +53,12 @@ import { loadDevEnv } from "./dev-env.js";
 import { startDevSchedulerBridge } from "./dev-scheduler-bridge.js";
 import { createDebouncedTypegenRefresh, listenForDevTypegenRefresh } from "./dev-typegen.js";
 import { notoSans } from "./font-provider.js";
-import { applyRoutePrefix, normalizeRoutePrefix, routePrefixPageNames } from "./route-prefix.js";
+import {
+	applyRoutePrefix,
+	normalizeAdminPath,
+	normalizeRoutePrefix,
+	routePrefixPageNames,
+} from "./route-prefix.js";
 import { hasUserDefinedPublicRoute, injectLegacyMediaFileRoute, injectRoutes } from "./routes.js";
 import type { EmDashConfig } from "./runtime.js";
 import { createViteConfig, resolveAdminDist } from "./vite-config.js";
@@ -368,9 +373,14 @@ function printBanner(_logger: AstroIntegrationLogger): void {
  * dev-bypass shortcut that skips passkey auth. Dev only -- the dev-bypass
  * endpoint returns 403 in production.
  */
-function printDevServerInfo(baseUrl: string, mcpEnabled: boolean, routePrefix: string): void {
-	const devBypassUrl = `${baseUrl}${routePrefix}/api/setup/dev-bypass?redirect=${routePrefix}/admin`;
-	console.log(`\n  ${dim("›")} Admin UI    ${cyan(`${baseUrl}${routePrefix}/admin`)}`);
+function printDevServerInfo(
+	baseUrl: string,
+	mcpEnabled: boolean,
+	routePrefix: string,
+	adminPath: string,
+): void {
+	const devBypassUrl = `${baseUrl}${routePrefix}/api/setup/dev-bypass?redirect=${routePrefix}${adminPath}`;
+	console.log(`\n  ${dim("›")} Admin UI    ${cyan(`${baseUrl}${routePrefix}${adminPath}`)}`);
 	if (mcpEnabled) {
 		console.log(`  ${dim("›")} MCP server  ${cyan(`${baseUrl}${routePrefix}/api/mcp`)}`);
 	}
@@ -543,6 +553,9 @@ export function emdash(config: EmDashConfig = {}): AstroIntegration {
 
 	if (resolvedConfig.routePrefix !== undefined) {
 		resolvedConfig.routePrefix = normalizeRoutePrefix(resolvedConfig.routePrefix);
+	}
+	if (resolvedConfig.adminPath !== undefined) {
+		resolvedConfig.adminPath = normalizeAdminPath(resolvedConfig.adminPath);
 	}
 
 	// Validate config.allowedOrigins shape at startup (per-entry rules: parseable,
@@ -810,14 +823,15 @@ export function emdash(config: EmDashConfig = {}): AstroIntegration {
 				// source text, which the compiled route modules don't match. Without an
 				// explicit value, `output: "static"` would prerender them.
 				const routePrefix = resolvedConfig.routePrefix ?? DEFAULT_ROUTE_PREFIX;
+				const adminPath = resolvedConfig.adminPath ?? DEFAULT_ADMIN_PATH;
 				const injectRoute: typeof astroInjectRoute = (route) =>
 					astroInjectRoute({
 						...route,
-						pattern: applyRoutePrefix(route.pattern, routePrefix),
+						pattern: applyRoutePrefix(route.pattern, routePrefix, adminPath),
 						prerender: false,
 					});
 
-				const collidingPage = routePrefixPageNames(routePrefix).find((name) =>
+				const collidingPage = routePrefixPageNames(routePrefix, adminPath).find((name) =>
 					hasUserDefinedPublicRoute(astroConfig.srcDir, name),
 				);
 				if (collidingPage) {
@@ -908,6 +922,7 @@ export function emdash(config: EmDashConfig = {}): AstroIntegration {
 							`http://${host}:${address.port}`,
 							resolvedConfig.mcp !== false,
 							`${astroBasePath}${resolvedConfig.routePrefix ?? DEFAULT_ROUTE_PREFIX}`,
+							resolvedConfig.adminPath ?? DEFAULT_ADMIN_PATH,
 						);
 					});
 				}

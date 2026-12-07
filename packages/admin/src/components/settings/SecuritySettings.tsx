@@ -14,6 +14,7 @@ import * as React from "react";
 import { apiPath } from "../../api-path.js";
 import { deletePasskey, fetchManifest, fetchPasskeys, renamePasskey } from "../../lib/api";
 import { PasskeyRegistration } from "../auth/PasskeyRegistration.js";
+import { AdminAddressSection } from "./AdminAddressSection.js";
 import { PasskeyList } from "./PasskeyList.js";
 import { SettingRow, SettingsFrame, SettingsSection } from "./SettingsLayout.js";
 
@@ -114,12 +115,15 @@ export function SecuritySettings({ addPasskey = false }: SecuritySettingsProps) 
 	if (isExternalAuth) {
 		return (
 			<SettingsFrame title={title} description={description}>
-				<Banner
-					variant="secondary"
-					title={t`Security Settings`}
-					description={t`Authentication is managed by an external provider (${manifest?.authMode}). Passkey settings are not available when using external authentication.`}
-					role="status"
-				/>
+				<div className="grid gap-8">
+					<Banner
+						variant="secondary"
+						title={t`Security Settings`}
+						description={t`Authentication is managed by an external provider (${manifest?.authMode}). Passkey settings are not available when using external authentication.`}
+						role="status"
+					/>
+					<AdminAddressSection />
+				</div>
 			</SettingsFrame>
 		);
 	}
@@ -204,6 +208,8 @@ export function SecuritySettings({ addPasskey = false }: SecuritySettingsProps) 
 						)}
 					</SettingRow>
 				</SettingsSection>
+
+				<AdminAddressSection />
 			</div>
 		</SettingsFrame>
 	);

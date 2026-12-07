@@ -522,6 +522,22 @@ export interface EmDashConfig {
 	 * ```
 	 */
 	routePrefix?: string;
+
+	/**
+	 * The admin's path under `routePrefix`. Defaults to `/admin`. With
+	 * `routePrefix: "/"` and `adminPath: "/panel"`, the admin is served at
+	 * `/panel`; the API stays at `/api`. The old `/admin` path is then free for
+	 * the site's own pages.
+	 *
+	 * Applies at build time: deploy to change it, and update anything that
+	 * protects the admin by path, such as Cloudflare Access applications.
+	 *
+	 * @example
+	 * ```ts
+	 * emdash({ routePrefix: "/", adminPath: "/panel" })
+	 * ```
+	 */
+	adminPath?: string;
 	/*
 	 * Headers to trust for client IP resolution when running behind a reverse
 	 * proxy. The first header in this list that is present on the request

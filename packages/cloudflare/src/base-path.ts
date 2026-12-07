@@ -1,10 +1,24 @@
 const TRAILING_SLASH_RE = /\/$/;
 
 declare const __EMDASH_ROUTE_PREFIX__: string | undefined;
+declare const __EMDASH_ADMIN_PATH__: string | undefined;
 
 const DEFAULT_ROUTE_PREFIX = "/_emdash";
-const ROOT_PREFIX_PATHS = ["/admin", "/api", "/oauth", "/visual-editing"];
+const DEFAULT_ADMIN_PATH = "/admin";
+const NON_ADMIN_ROOT_PATHS = ["/api", "/oauth", "/visual-editing"];
 const ROOT_PREFIX_EXACT_PATHS = new Set(["/.well-known/auth"]);
+
+function isUnderPath(pathname: string, path: string): boolean {
+	return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+/** Mirrors `toCanonicalAdminPath` in `emdash`'s `api/public-url.ts`. */
+function toCanonicalAdminPath(rest: string, adminPath: string): string | undefined {
+	if (adminPath === DEFAULT_ADMIN_PATH) return rest;
+	if (isUnderPath(rest, adminPath)) return `${DEFAULT_ADMIN_PATH}${rest.slice(adminPath.length)}`;
+	if (isUnderPath(rest, DEFAULT_ADMIN_PATH)) return undefined;
+	return rest;
+}
 
 /**
  * `pathname` without Astro's base and with the configured route prefix mapped
@@ -15,16 +29,21 @@ export function stripBasePath(pathname: string): string {
 	const path = stripAstroBase(pathname);
 	const prefix =
 		typeof __EMDASH_ROUTE_PREFIX__ !== "undefined" ? __EMDASH_ROUTE_PREFIX__ : DEFAULT_ROUTE_PREFIX;
-	if (prefix === DEFAULT_ROUTE_PREFIX) return path;
+	const adminPath =
+		typeof __EMDASH_ADMIN_PATH__ !== "undefined" && __EMDASH_ADMIN_PATH__
+			? __EMDASH_ADMIN_PATH__
+			: DEFAULT_ADMIN_PATH;
+	let rest: string | undefined;
 	if (prefix === "") {
 		const isEmDashPath =
 			ROOT_PREFIX_EXACT_PATHS.has(path) ||
-			ROOT_PREFIX_PATHS.some((root) => path === root || path.startsWith(`${root}/`));
-		return isEmDashPath ? `${DEFAULT_ROUTE_PREFIX}${path}` : path;
-	}
-	if (path === prefix) return DEFAULT_ROUTE_PREFIX;
-	if (path.startsWith(`${prefix}/`)) return `${DEFAULT_ROUTE_PREFIX}${path.slice(prefix.length)}`;
-	return path;
+			[adminPath, ...NON_ADMIN_ROOT_PATHS].some((root) => isUnderPath(path, root));
+		rest = isEmDashPath ? path : undefined;
+	} else if (path === prefix) rest = "";
+	else if (path.startsWith(`${prefix}/`)) rest = path.slice(prefix.length);
+	if (rest === undefined) return path;
+	const canonical = toCanonicalAdminPath(rest, adminPath);
+	return canonical === undefined ? path : `${DEFAULT_ROUTE_PREFIX}${canonical}`;
 }
 
 /**

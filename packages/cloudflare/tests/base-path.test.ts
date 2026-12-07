@@ -31,3 +31,27 @@ describe("stripBasePath", () => {
 		);
 	});
 });
+
+describe("stripBasePath with adminPath", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
+	});
+
+	it("maps the admin path back to /_emdash/admin and leaves /admin to the site", () => {
+		vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", "");
+		vi.stubGlobal("__EMDASH_ADMIN_PATH__", "/panel");
+		expect(stripBasePath("/panel/settings")).toBe("/_emdash/admin/settings");
+		expect(stripBasePath("/api/settings")).toBe("/_emdash/api/settings");
+		expect(stripBasePath("/admin")).toBe("/admin");
+		expect(isBlockedInPreview("/panel")).toBe(true);
+		expect(isBlockedInPreview("/admin")).toBe(false);
+	});
+
+	it("works under a named prefix", () => {
+		vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", "/cms");
+		vi.stubGlobal("__EMDASH_ADMIN_PATH__", "/panel");
+		expect(stripBasePath("/cms/panel")).toBe("/_emdash/admin");
+		expect(stripBasePath("/cms/admin")).toBe("/cms/admin");
+	});
+});

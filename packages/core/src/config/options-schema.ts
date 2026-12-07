@@ -58,6 +58,7 @@ const configShape = {
 	siteUrl: z.string(),
 	allowedOrigins: stringList,
 	routePrefix: z.string(),
+	adminPath: z.string(),
 	trustedProxyHeaders: stringList,
 	middleware: z.unknown(),
 	playground: z.object({ middlewareEntrypoint: z.string() }),

@@ -5,7 +5,7 @@
  * All heavy lifting happens in EmDashRuntime.
  */
 
-import type { APIContext } from "astro";
+import type { APIContext, MiddlewareNext } from "astro";
 import { defineMiddleware } from "astro:middleware";
 import type { Kysely } from "kysely";
 // Import from virtual modules (populated by integration at build time)
@@ -40,7 +40,8 @@ import { createStorage as virtualCreateStorage } from "virtual:emdash/storage";
 import { after } from "../after.js";
 import { apiError } from "../api/error.js";
 import { APPROVE_GUARD_PATH } from "../api/oauth-approve-guard.js";
-import { emdashPath, stripBasePath } from "../api/public-url.js";
+import { emdashPath, stripBasePath, toServedRedirect } from "../api/public-url.js";
+import { getSiteOrigin } from "../api/site-origin.js";
 import {
 	adoptUnprefixedSessionCookie,
 	DEFAULT_SESSION_COOKIE,
@@ -883,7 +884,15 @@ function localsWaitUntil(locals: object): ((promise: Promise<unknown>) => void) 
 	return undefined;
 }
 
-export const onRequest = defineMiddleware(async (context, next) => {
+export const onRequest = defineMiddleware(async (context, next) =>
+	toServedRedirect(
+		await handleRequest(context, next),
+		context.url,
+		getSiteOrigin(context.url, context.locals.emdash?.config),
+	),
+);
+
+async function handleRequest(context: APIContext, next: MiddlewareNext): Promise<Response> {
 	const { request, locals, cookies } = context;
 	const url = context.url;
 
@@ -1488,6 +1497,6 @@ export const onRequest = defineMiddleware(async (context, next) => {
 		// queries have already run by the time middleware returns.
 		if (queryRecorder && !queryRecorder.deferredFlush) flushRecorder(queryRecorder);
 	}
-});
+}
 
 export default onRequest;

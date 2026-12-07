@@ -6,9 +6,11 @@ let loads = 0;
 async function loadRouteBase(
 	routeBase: string,
 	routePrefix: string,
+	adminPath = "/admin",
 ): Promise<typeof import("../../src/lib/route-base.js")> {
 	vi.stubGlobal("__EMDASH_ROUTE_BASE__", routeBase);
 	vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", routePrefix);
+	vi.stubGlobal("__EMDASH_ADMIN_PATH__", adminPath);
 	loads += 1;
 	return import(/* @vite-ignore */ `../../src/lib/route-base.js?case=${loads}`);
 }
@@ -45,5 +47,21 @@ describe('route base with routePrefix "/"', () => {
 		const { isEmDashServedPath } = await loadRouteBase("/cms", "/cms");
 		expect(isEmDashServedPath("/cms/anything")).toBe(true);
 		expect(isEmDashServedPath("/about")).toBe(false);
+	});
+});
+
+describe("route base with adminPath", () => {
+	it("serves the admin at the admin path and leaves other EmDash paths alone", async () => {
+		const routeBase = await loadRouteBase("/blog", "", "/panel");
+		expect(routeBase.ADMIN_BASEPATH).toBe("/blog/panel");
+		expect(routeBase.emdashPath("/_emdash/admin/settings")).toBe("/blog/panel/settings");
+		expect(routeBase.emdashPath("/_emdash/api/settings")).toBe("/blog/api/settings");
+		expect(routeBase.emdashPath("/_emdash/administrator")).toBe("/blog/administrator");
+	});
+
+	it("moves the admin under the default prefix too", async () => {
+		const routeBase = await loadRouteBase("/_emdash", "/_emdash", "/panel");
+		expect(routeBase.ADMIN_BASEPATH).toBe("/_emdash/panel");
+		expect(routeBase.emdashPath("/_emdash/admin")).toBe("/_emdash/panel");
 	});
 });

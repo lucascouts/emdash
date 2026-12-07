@@ -94,24 +94,62 @@ export function getBasePath(): string {
 }
 
 declare const __EMDASH_ROUTE_PREFIX__: string | undefined;
+declare const __EMDASH_ADMIN_PATH__: string | undefined;
 
 /** The canonical namespace that route checks and `emdashPath()` inputs are written against. */
 export const DEFAULT_ROUTE_PREFIX = "/_emdash";
+
+/** The admin's path under the route prefix, unless `adminPath` chooses another one. */
+export const DEFAULT_ADMIN_PATH = "/admin";
+
+/** Paths under the route prefix that belong to EmDash besides the admin. */
+export const EMDASH_NON_ADMIN_PATHS = ["/api", "/oauth", "/visual-editing"] as const;
+const ROOT_PREFIX_EXACT_PATHS = ["/.well-known/auth"] as const;
+
+function isUnderPath(pathname: string, path: string): boolean {
+	return pathname === path || pathname.startsWith(`${path}/`);
+}
 
 /**
  * With `routePrefix: "/"` the prefix is empty and EmDash routes sit at the
  * site root. Only these paths, matched on whole segments, belong to EmDash
  * then; every other path stays a site page.
  */
-export const ROOT_PREFIX_PATHS = ["/admin", "/api", "/oauth", "/visual-editing"] as const;
-const ROOT_PREFIX_EXACT_PATHS = ["/.well-known/auth"] as const;
+export function rootPrefixPaths(adminPath: string = getAdminPath()): string[] {
+	return [adminPath, ...EMDASH_NON_ADMIN_PATHS];
+}
 
 /** Whether a base-free `pathname` is an EmDash route when the prefix is the site root. */
 export function isRootPrefixedPath(pathname: string): boolean {
 	return (
 		ROOT_PREFIX_EXACT_PATHS.some((path) => pathname === path) ||
-		ROOT_PREFIX_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+		rootPrefixPaths().some((path) => isUnderPath(pathname, path))
 	);
+}
+
+/** The configured `adminPath`, `/admin` unless the site chose another one. */
+export function getAdminPath(): string {
+	return typeof __EMDASH_ADMIN_PATH__ !== "undefined" && __EMDASH_ADMIN_PATH__
+		? __EMDASH_ADMIN_PATH__
+		: DEFAULT_ADMIN_PATH;
+}
+
+/** A canonical path under `/_emdash` (`/admin/login`) as served under the prefix (`/panel/login`). */
+export function toServedAdminPath(rest: string, adminPath: string): string {
+	if (adminPath === DEFAULT_ADMIN_PATH || !isUnderPath(rest, DEFAULT_ADMIN_PATH)) return rest;
+	return `${adminPath}${rest.slice(DEFAULT_ADMIN_PATH.length)}`;
+}
+
+/**
+ * The reverse of {@link toServedAdminPath}. Returns `undefined` for the
+ * default `/admin` when `adminPath` moved the admin elsewhere: that path no
+ * longer belongs to EmDash.
+ */
+export function toCanonicalAdminPath(rest: string, adminPath: string): string | undefined {
+	if (adminPath === DEFAULT_ADMIN_PATH) return rest;
+	if (isUnderPath(rest, adminPath)) return `${DEFAULT_ADMIN_PATH}${rest.slice(adminPath.length)}`;
+	if (isUnderPath(rest, DEFAULT_ADMIN_PATH)) return undefined;
+	return rest;
 }
 
 /**
@@ -136,21 +174,61 @@ export function emdashPath(canonicalPath: string): string {
 			? ""
 			: undefined;
 	if (rest === undefined) return withBase(canonicalPath);
-	return `${getBasePath()}${getRoutePrefix()}${rest}` || "/";
+	return `${getBasePath()}${getRoutePrefix()}${toServedAdminPath(rest, getAdminPath())}` || "/";
+}
+
+/**
+ * A redirect whose `Location` names a canonical `/_emdash/...` path on this
+ * site, rewritten to the served path. Route handlers redirect to canonical
+ * paths; without this, a custom `routePrefix`, `adminPath`, or Astro base
+ * would send the browser to a path that does not exist. Other responses are
+ * returned unchanged. `siteOrigin` is the origin handlers redirect to, from
+ * `getSiteOrigin()`.
+ */
+export function toServedRedirect(
+	response: Response,
+	requestUrl: URL,
+	siteOrigin: string,
+): Response {
+	if (response.status < 300 || response.status > 399) return response;
+	const location = response.headers.get("Location");
+	if (!location) return response;
+	let target: URL;
+	try {
+		target = new URL(location, new URL(`${requestUrl.pathname}${requestUrl.search}`, siteOrigin));
+	} catch {
+		return response;
+	}
+	if (target.origin !== siteOrigin) return response;
+	if (
+		target.pathname !== DEFAULT_ROUTE_PREFIX &&
+		!target.pathname.startsWith(`${DEFAULT_ROUTE_PREFIX}/`)
+	) {
+		return response;
+	}
+	const servedPath = emdashPath(target.pathname);
+	if (servedPath === target.pathname) return response;
+	const isAbsolute = location.startsWith(`${siteOrigin}/`) || location.startsWith("//");
+	const served = `${servedPath}${target.search}${target.hash}`;
+	const headers = new Headers(response.headers);
+	headers.set("Location", isAbsolute ? `${target.origin}${served}` : served);
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers,
+	});
 }
 
 /** Map a base-free pathname under the configured prefix to its canonical `/_emdash` form. */
 function canonicalizeRoutePrefix(pathname: string): string {
 	const prefix = getRoutePrefix();
-	if (prefix === DEFAULT_ROUTE_PREFIX) return pathname;
-	if (prefix === "") {
-		return isRootPrefixedPath(pathname) ? `${DEFAULT_ROUTE_PREFIX}${pathname}` : pathname;
-	}
-	if (pathname === prefix) return DEFAULT_ROUTE_PREFIX;
-	if (pathname.startsWith(`${prefix}/`)) {
-		return `${DEFAULT_ROUTE_PREFIX}${pathname.slice(prefix.length)}`;
-	}
-	return pathname;
+	let rest: string | undefined;
+	if (prefix === "") rest = isRootPrefixedPath(pathname) ? pathname : undefined;
+	else if (pathname === prefix) rest = "";
+	else if (pathname.startsWith(`${prefix}/`)) rest = pathname.slice(prefix.length);
+	if (rest === undefined) return pathname;
+	const canonical = toCanonicalAdminPath(rest, getAdminPath());
+	return canonical === undefined ? pathname : `${DEFAULT_ROUTE_PREFIX}${canonical}`;
 }
 
 /**
