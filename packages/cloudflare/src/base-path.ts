@@ -3,6 +3,8 @@ const TRAILING_SLASH_RE = /\/$/;
 declare const __EMDASH_ROUTE_PREFIX__: string | undefined;
 
 const DEFAULT_ROUTE_PREFIX = "/_emdash";
+const ROOT_PREFIX_PATHS = ["/admin", "/api", "/oauth", "/visual-editing"];
+const ROOT_PREFIX_EXACT_PATHS = new Set(["/.well-known/auth"]);
 
 /**
  * `pathname` without Astro's base and with the configured route prefix mapped
@@ -12,10 +14,14 @@ const DEFAULT_ROUTE_PREFIX = "/_emdash";
 export function stripBasePath(pathname: string): string {
 	const path = stripAstroBase(pathname);
 	const prefix =
-		typeof __EMDASH_ROUTE_PREFIX__ !== "undefined" && __EMDASH_ROUTE_PREFIX__
-			? __EMDASH_ROUTE_PREFIX__
-			: DEFAULT_ROUTE_PREFIX;
+		typeof __EMDASH_ROUTE_PREFIX__ !== "undefined" ? __EMDASH_ROUTE_PREFIX__ : DEFAULT_ROUTE_PREFIX;
 	if (prefix === DEFAULT_ROUTE_PREFIX) return path;
+	if (prefix === "") {
+		const isEmDashPath =
+			ROOT_PREFIX_EXACT_PATHS.has(path) ||
+			ROOT_PREFIX_PATHS.some((root) => path === root || path.startsWith(`${root}/`));
+		return isEmDashPath ? `${DEFAULT_ROUTE_PREFIX}${path}` : path;
+	}
 	if (path === prefix) return DEFAULT_ROUTE_PREFIX;
 	if (path.startsWith(`${prefix}/`)) return `${DEFAULT_ROUTE_PREFIX}${path.slice(prefix.length)}`;
 	return path;

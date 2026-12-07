@@ -53,7 +53,7 @@ import { loadDevEnv } from "./dev-env.js";
 import { startDevSchedulerBridge } from "./dev-scheduler-bridge.js";
 import { createDebouncedTypegenRefresh, listenForDevTypegenRefresh } from "./dev-typegen.js";
 import { notoSans } from "./font-provider.js";
-import { applyRoutePrefix, normalizeRoutePrefix } from "./route-prefix.js";
+import { applyRoutePrefix, normalizeRoutePrefix, routePrefixPageNames } from "./route-prefix.js";
 import { hasUserDefinedPublicRoute, injectLegacyMediaFileRoute, injectRoutes } from "./routes.js";
 import type { EmDashConfig } from "./runtime.js";
 import { createViteConfig, resolveAdminDist } from "./vite-config.js";
@@ -817,12 +817,12 @@ export function emdash(config: EmDashConfig = {}): AstroIntegration {
 						prerender: false,
 					});
 
-				if (
-					routePrefix !== DEFAULT_ROUTE_PREFIX &&
-					hasUserDefinedPublicRoute(astroConfig.srcDir, routePrefix.slice(1))
-				) {
+				const collidingPage = routePrefixPageNames(routePrefix).find((name) =>
+					hasUserDefinedPublicRoute(astroConfig.srcDir, name),
+				);
+				if (collidingPage) {
 					throw new Error(
-						`EmDash config error: routePrefix "${routePrefix}" collides with a page in src/pages. Choose another routePrefix or rename the page.`,
+						`EmDash config error: routePrefix "${routePrefix || "/"}" collides with src/pages/${collidingPage}. Choose another routePrefix or rename the page.`,
 					);
 				}
 

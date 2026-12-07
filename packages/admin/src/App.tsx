@@ -21,7 +21,7 @@ import { AdminBrandingProvider, type AdminBranding } from "./lib/admin-branding-
 import { refetchCurrentUserOnForbidden } from "./lib/api/current-user";
 import { AuthProviderProvider, type AuthProviders } from "./lib/auth-provider-context";
 import { PluginAdminProvider, type PluginAdmins } from "./lib/plugin-context";
-import { ADMIN_BASEPATH, EMDASH_BASE } from "./lib/route-base.js";
+import { ADMIN_BASEPATH, isEmDashServedPath } from "./lib/route-base.js";
 import { getLoadedDateLocale, waitForDateLocale } from "./locales/date-locale.js";
 import { LocaleDirectionProvider } from "./locales/index.js";
 import { KumoTranslationsProvider } from "./locales/KumoTranslationsProvider.js";
@@ -49,7 +49,7 @@ export function normalizeAdminHref(href: string): string {
 	if (href.startsWith(`${ADMIN_BASEPATH}?`) || href.startsWith(`${ADMIN_BASEPATH}#`)) {
 		return `/${href.slice(ADMIN_BASEPATH.length)}`;
 	}
-	if (href.startsWith("/_emdash/") || href.startsWith(`${EMDASH_BASE}/`)) return "";
+	if (isEmDashServedPath(href)) return "";
 	return href;
 }
 

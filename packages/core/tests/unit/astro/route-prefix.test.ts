@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { emdashPath } from "../../../src/api/public-url.js";
+import { emdashPath, stripBasePath } from "../../../src/api/public-url.js";
 import {
 	applyRoutePrefix,
 	normalizeRoutePrefix,
+	routePrefixPageNames,
 } from "../../../src/astro/integration/route-prefix.js";
 import { buildRenderMediaUrl } from "../../../src/media/url.js";
 import { roomIdFromPath } from "../../../src/rooms/types.js";
@@ -19,13 +20,15 @@ describe("normalizeRoutePrefix()", () => {
 		["/cms/", "/cms"],
 		[" /cms/panel ", "/cms/panel"],
 		["/_emdash", "/_emdash"],
+		["/", ""],
+		[" / ", ""],
 	])("accepts %j as %j", (raw, expected) => {
 		expect(normalizeRoutePrefix(raw)).toBe(expected);
 	});
 
 	it.each([
 		"",
-		"/",
+		"//",
 		"cms",
 		"//cms",
 		"/cms//panel",
@@ -106,5 +109,50 @@ describe("roomIdFromPath() with a route prefix", () => {
 	it("ignores a path that only shares the prefix's leading characters", () => {
 		vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", "/cms");
 		expect(roomIdFromPath("/cmsx/api/content/posts/01ABC/room")).toBeNull();
+	});
+});
+
+describe('routePrefix "/" (EmDash at the site root)', () => {
+	it("injects EmDash routes at the root", () => {
+		expect(applyRoutePrefix("/_emdash/admin/[...path]", "")).toBe("/admin/[...path]");
+		expect(applyRoutePrefix("/_emdash/api/manifest", "")).toBe("/api/manifest");
+		expect(applyRoutePrefix("/_emdash/.well-known/auth", "")).toBe("/.well-known/auth");
+		expect(applyRoutePrefix("/sitemap.xml", "")).toBe("/sitemap.xml");
+	});
+
+	it("builds browser paths without a namespace, under Astro's base", () => {
+		vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", "");
+		expect(emdashPath("/_emdash/admin/login")).toBe("/admin/login");
+		expect(emdashPath("/_emdash")).toBe("/");
+		vi.stubEnv("BASE_URL", "/blog/");
+		expect(emdashPath("/_emdash/api/content/posts")).toBe("/blog/api/content/posts");
+	});
+
+	it("maps only EmDash's own top-level paths back to /_emdash", () => {
+		vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", "");
+		expect(stripBasePath("/admin")).toBe("/_emdash/admin");
+		expect(stripBasePath("/admin/content/posts")).toBe("/_emdash/admin/content/posts");
+		expect(stripBasePath("/api/content/posts")).toBe("/_emdash/api/content/posts");
+		expect(stripBasePath("/oauth/authorize")).toBe("/_emdash/oauth/authorize");
+		expect(stripBasePath("/.well-known/auth")).toBe("/_emdash/.well-known/auth");
+
+		for (const page of [
+			"/",
+			"/about",
+			"/administrator",
+			"/api-docs",
+			"/posts/api",
+			"/.well-known/oauth-protected-resource",
+			"/.well-known/authx",
+			"/sitemap.xml",
+		]) {
+			expect(stripBasePath(page)).toBe(page);
+		}
+	});
+
+	it("lists every root path as a page name it would take over", () => {
+		expect(routePrefixPageNames("")).toEqual(["admin", "api", "oauth", "visual-editing"]);
+		expect(routePrefixPageNames("/cms/panel")).toEqual(["cms/panel"]);
+		expect(routePrefixPageNames("/_emdash")).toEqual([]);
 	});
 });

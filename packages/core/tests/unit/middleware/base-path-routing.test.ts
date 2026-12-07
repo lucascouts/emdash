@@ -127,6 +127,20 @@ const SITES = [
 		routePrefix: "/cms",
 	},
 	{
+		name: "root site with routePrefix /",
+		base: "/",
+		prefix: "",
+		ns: "",
+		routePrefix: "",
+	},
+	{
+		name: "site with base /blog and routePrefix /",
+		base: "/blog/",
+		prefix: "/blog",
+		ns: "",
+		routePrefix: "",
+	},
+	{
 		name: "site with base /blog and routePrefix /cms/panel",
 		base: "/blog/",
 		prefix: "/blog",
@@ -138,7 +152,7 @@ const SITES = [
 describe.each(SITES)("$name", ({ base, prefix, ns, routePrefix }) => {
 	beforeEach(() => {
 		vi.stubEnv("BASE_URL", base);
-		if (routePrefix) vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", routePrefix);
+		if (routePrefix !== undefined) vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", routePrefix);
 	});
 
 	afterEach(() => {
@@ -302,4 +316,27 @@ describe("a configured routePrefix", () => {
 		expect(next).toHaveBeenCalledOnce();
 		expect(response.status).toBe(200);
 	});
+});
+
+describe('routePrefix "/"', () => {
+	beforeEach(() => {
+		vi.stubGlobal("__EMDASH_ROUTE_PREFIX__", "");
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it.each(["/api-docs/settings", "/administrator", "/posts/api/x"])(
+		"leaves the site page %s to the site",
+		async (pathname) => {
+			const { response, next } = await runAuth(pathname, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				withSession: false,
+			});
+			expect(next).toHaveBeenCalledOnce();
+			expect(response.status).toBe(200);
+		},
+	);
 });

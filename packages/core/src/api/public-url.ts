@@ -98,9 +98,28 @@ declare const __EMDASH_ROUTE_PREFIX__: string | undefined;
 /** The canonical namespace that route checks and `emdashPath()` inputs are written against. */
 export const DEFAULT_ROUTE_PREFIX = "/_emdash";
 
-/** The configured `routePrefix`, `/_emdash` unless the site chose another one. */
+/**
+ * With `routePrefix: "/"` the prefix is empty and EmDash routes sit at the
+ * site root. Only these paths, matched on whole segments, belong to EmDash
+ * then; every other path stays a site page.
+ */
+export const ROOT_PREFIX_PATHS = ["/admin", "/api", "/oauth", "/visual-editing"] as const;
+const ROOT_PREFIX_EXACT_PATHS = ["/.well-known/auth"] as const;
+
+/** Whether a base-free `pathname` is an EmDash route when the prefix is the site root. */
+export function isRootPrefixedPath(pathname: string): boolean {
+	return (
+		ROOT_PREFIX_EXACT_PATHS.some((path) => pathname === path) ||
+		ROOT_PREFIX_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+	);
+}
+
+/**
+ * The configured `routePrefix`: `/_emdash` unless the site chose another one,
+ * and `""` when the site chose the root.
+ */
 export function getRoutePrefix(): string {
-	return typeof __EMDASH_ROUTE_PREFIX__ !== "undefined" && __EMDASH_ROUTE_PREFIX__
+	return typeof __EMDASH_ROUTE_PREFIX__ !== "undefined"
 		? __EMDASH_ROUTE_PREFIX__
 		: DEFAULT_ROUTE_PREFIX;
 }
@@ -117,13 +136,16 @@ export function emdashPath(canonicalPath: string): string {
 			? ""
 			: undefined;
 	if (rest === undefined) return withBase(canonicalPath);
-	return `${getBasePath()}${getRoutePrefix()}${rest}`;
+	return `${getBasePath()}${getRoutePrefix()}${rest}` || "/";
 }
 
 /** Map a base-free pathname under the configured prefix to its canonical `/_emdash` form. */
 function canonicalizeRoutePrefix(pathname: string): string {
 	const prefix = getRoutePrefix();
 	if (prefix === DEFAULT_ROUTE_PREFIX) return pathname;
+	if (prefix === "") {
+		return isRootPrefixedPath(pathname) ? `${DEFAULT_ROUTE_PREFIX}${pathname}` : pathname;
+	}
 	if (pathname === prefix) return DEFAULT_ROUTE_PREFIX;
 	if (pathname.startsWith(`${prefix}/`)) {
 		return `${DEFAULT_ROUTE_PREFIX}${pathname.slice(prefix.length)}`;
