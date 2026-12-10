@@ -13,6 +13,7 @@ import {
 	InputArea,
 	Label,
 	Loader,
+	Select,
 	Switch,
 	useKumoToastManager,
 } from "@cloudflare/kumo";
@@ -30,6 +31,10 @@ import {
 import { MediaPickerModal } from "../MediaPickerModal";
 import { SaveButton } from "../SaveButton.js";
 import { SettingRow, SettingsFrame, SettingsSection } from "./SettingsLayout.js";
+
+const TITLE_SEPARATOR_PRESETS = ["|", "–", "—", "·", "/"];
+const DEFAULT_TITLE_SEPARATOR = "default";
+const CUSTOM_TITLE_SEPARATOR = "custom";
 
 function seoSettingsSnapshot(settings: SiteSettingsUpdate) {
 	return JSON.stringify({
@@ -60,6 +65,7 @@ export function SeoSettings() {
 	const [formData, setFormData] = React.useState<SiteSettingsUpdate>({});
 	const [savedFormData, setSavedFormData] = React.useState<SiteSettingsUpdate>({});
 	const [ogImagePickerOpen, setOgImagePickerOpen] = React.useState(false);
+	const [customSeparatorChosen, setCustomSeparatorChosen] = React.useState(false);
 
 	React.useEffect(() => {
 		if (settings) {
@@ -89,6 +95,21 @@ export function SeoSettings() {
 			});
 		},
 	});
+
+	const titleSeparator = formData.seo?.titleSeparator ?? "";
+	const presetSeparator = TITLE_SEPARATOR_PRESETS.find(
+		(preset) => preset === titleSeparator.trim(),
+	);
+	const showCustomSeparator =
+		customSeparatorChosen || (titleSeparator.trim() !== "" && presetSeparator === undefined);
+	const separatorSelectValue = showCustomSeparator
+		? CUSTOM_TITLE_SEPARATOR
+		: (presetSeparator ?? DEFAULT_TITLE_SEPARATOR);
+	const separatorItems: Record<string, string> = Object.fromEntries([
+		[DEFAULT_TITLE_SEPARATOR, t`Theme default`],
+		...TITLE_SEPARATOR_PRESETS.map((preset) => [preset, t`My Post ${preset} My Site`] as const),
+		[CUSTOM_TITLE_SEPARATOR, t`Custom separator`],
+	]);
 
 	const handleSubmit = (e: React.FormEvent) => {
 		e.preventDefault();
@@ -168,13 +189,37 @@ export function SeoSettings() {
 			<form id="seo-settings-form" onSubmit={handleSubmit} className="grid gap-8">
 				<SettingsSection title={t`Search Engine Optimization`}>
 					<SettingRow>
-						<Input
-							label={t`Title Separator`}
-							value={formData.seo?.titleSeparator ?? ""}
-							placeholder="|"
-							onChange={(e) => handleSeoChange("titleSeparator", e.target.value)}
-							description={t`Character between page title and site name (e.g., "My Post | My Site")`}
-						/>
+						<div className="grid gap-3">
+							<Select
+								label={t`Title Separator`}
+								value={separatorSelectValue}
+								items={separatorItems}
+								description={t`Character between page title and site name`}
+								onValueChange={(value) => {
+									if (value === null) return;
+									if (value === CUSTOM_TITLE_SEPARATOR) {
+										setCustomSeparatorChosen(true);
+										return;
+									}
+									setCustomSeparatorChosen(false);
+									handleSeoChange("titleSeparator", value === DEFAULT_TITLE_SEPARATOR ? "" : value);
+								}}
+							>
+								{Object.entries(separatorItems).map(([value, label]) => (
+									<Select.Option key={value} value={value}>
+										{label}
+									</Select.Option>
+								))}
+							</Select>
+							{showCustomSeparator && (
+								<Input
+									label={t`Custom separator`}
+									value={titleSeparator}
+									maxLength={10}
+									onChange={(e) => handleSeoChange("titleSeparator", e.target.value)}
+								/>
+							)}
+						</div>
 					</SettingRow>
 					<SettingRow>
 						<Field

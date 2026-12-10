@@ -666,9 +666,14 @@ export function GeneralSettings() {
 									value={pattern}
 									onChange={(e) => handleChange("dateFormat", e.target.value)}
 									description={
-										preview === null
-											? t`Preview unavailable for this format`
-											: t`Example: ${pattern} → ${preview}`
+										preview === null ? (
+											<span className="flex items-start gap-1.5 text-kumo-warning">
+												<WarningCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+												<span>{t`This isn't a date-fns pattern, so a theme that formats dates with date-fns will fail on it. Keep it only if your theme formats dates another way.`}</span>
+											</span>
+										) : (
+											t`Example: ${pattern} → ${preview}`
+										)
 									}
 								/>
 							)}

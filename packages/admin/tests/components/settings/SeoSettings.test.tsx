@@ -102,6 +102,18 @@ beforeEach(() => {
 	});
 });
 
+async function chooseSelectOption(
+	screen: Awaited<ReturnType<typeof renderSeoSettings>>,
+	label: string,
+	option: string,
+) {
+	await expect.element(screen.getByLabelText(label, { exact: true })).toBeInTheDocument();
+	(screen.getByLabelText(label, { exact: true }).element() as HTMLElement).click();
+	await expect.element(screen.getByRole("option", { name: option })).toBeVisible();
+	(screen.getByRole("option", { name: option }).element() as HTMLElement).click();
+	await expect.element(screen.getByRole("option", { name: option })).not.toBeInTheDocument();
+}
+
 describe("SeoSettings", () => {
 	it("shows the shared frame and a disabled save button while settings load", async () => {
 		mockFetchSettings.mockReturnValue(new Promise(() => undefined));
@@ -128,7 +140,9 @@ describe("SeoSettings", () => {
 	it("renders initial SEO values with both save actions pristine", async () => {
 		const screen = await renderSeoSettings();
 
-		await expect.element(screen.getByLabelText("Title Separator")).toHaveValue("—");
+		await expect
+			.element(screen.getByLabelText("Title Separator", { exact: true }))
+			.toHaveTextContent("My Post — My Site");
 		await expect
 			.element(screen.getByRole("textbox", { name: "Google Verification", exact: true }))
 			.toHaveValue("google-code");
@@ -147,21 +161,59 @@ describe("SeoSettings", () => {
 		for (const button of saveButtons) await expect.element(button).toBeDisabled();
 	});
 
-	it("lets the title separator be cleared and replaced without a fallback", async () => {
+	it("saves a separator picked from the list", async () => {
+		const screen = await renderSeoSettings();
+		expect(screen.getByLabelText("Custom separator").query()).toBeNull();
+
+		await chooseSelectOption(screen, "Title Separator", "My Post · My Site");
+		await screen.getByRole("button", { name: "Save", exact: true }).first().click();
+		await vi.waitFor(() =>
+			expect(mockUpdateSettings).toHaveBeenCalledWith(
+				expect.objectContaining({ seo: expect.objectContaining({ titleSeparator: "·" }) }),
+			),
+		);
+	});
+
+	it("clears the separator when the theme default is picked", async () => {
+		const screen = await renderSeoSettings();
+		await chooseSelectOption(screen, "Title Separator", "Theme default");
+		await screen.getByRole("button", { name: "Save", exact: true }).first().click();
+		await vi.waitFor(() =>
+			expect(mockUpdateSettings).toHaveBeenCalledWith(
+				expect.objectContaining({ seo: expect.objectContaining({ titleSeparator: "" }) }),
+			),
+		);
+	});
+
+	it("keeps any other separator as a custom one", async () => {
+		const screen = await renderSeoSettings();
+		await chooseSelectOption(screen, "Title Separator", "Custom separator");
+		await screen.getByLabelText("Custom separator").fill("::");
+		await screen.getByRole("button", { name: "Save", exact: true }).first().click();
+		await vi.waitFor(() =>
+			expect(mockUpdateSettings).toHaveBeenCalledWith(
+				expect.objectContaining({ seo: expect.objectContaining({ titleSeparator: "::" }) }),
+			),
+		);
+	});
+
+	it("opens saved separators as list entries or a custom separator", async () => {
 		mockFetchSettings.mockResolvedValue({
 			...defaultSettings,
-			seo: { ...defaultSettings.seo, titleSeparator: "|" },
+			seo: { ...defaultSettings.seo, titleSeparator: " | " },
 		});
 		const screen = await renderSeoSettings();
-		const separator = screen.getByLabelText("Title Separator");
-		await expect.element(separator).toHaveValue("|");
+		await expect
+			.element(screen.getByLabelText("Title Separator", { exact: true }))
+			.toHaveTextContent("My Post | My Site");
+		expect(screen.getByLabelText("Custom separator").query()).toBeNull();
 
-		await separator.fill("");
-		await userEvent.type(separator, "-");
-		await expect.element(separator).toHaveValue("-");
-		for (const button of screen.getByRole("button", { name: "Save", exact: true }).all()) {
-			await expect.element(button).toBeEnabled();
-		}
+		mockFetchSettings.mockResolvedValue({
+			...defaultSettings,
+			seo: { ...defaultSettings.seo, titleSeparator: "»" },
+		});
+		const custom = await renderSeoSettings();
+		await expect.element(custom.getByLabelText("Custom separator")).toHaveValue("»");
 	});
 
 	it("submits the bottom save action and returns both actions to pristine", async () => {

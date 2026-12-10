@@ -270,9 +270,7 @@ describe("GeneralSettings", () => {
 		await screen.getByLabelText("Custom format").fill("yyyy/MM/dd");
 		await expect.element(screen.getByText(/2026\/01\/23/)).toBeInTheDocument();
 		await screen.getByLabelText("Custom format").fill("YYYY-MM-DD");
-		await expect
-			.element(screen.getByText("Preview unavailable for this format"))
-			.toBeInTheDocument();
+		await expect.element(screen.getByText(/This isn't a date-fns pattern/)).toBeInTheDocument();
 		await screen.getByRole("button", { name: "Save", exact: true }).first().click();
 		await vi.waitFor(() =>
 			expect(mockUpdateSettings).toHaveBeenCalledWith(
